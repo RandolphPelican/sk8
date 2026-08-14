@@ -1,0 +1,60 @@
+# SK8 API v2 — Endpoints
+
+Auth: `Authorization: Bearer <token>` on everything except register/login/config/health.
+
+## Auth
+| Method | Path | What |
+|---|---|---|
+| POST | /api/v1/auth/register | `{username, email, password, stance}` → token |
+| POST | /api/v1/auth/login | `{username, password}` → token |
+| GET | /api/v1/auth/me | Current user |
+
+## Users
+| POST | /api/v1/users/push-token | Register Expo push token |
+| GET | /api/v1/users/{username} | Public profile (404 if blocked either way) |
+| GET | /api/v1/users/{username}/highlights | Pinned clips |
+
+## Matchmaking — live queue
+| POST | /api/v1/matches/queue/join | `{target_letters: 3\|5}` — instant match if someone's waiting |
+| GET | /api/v1/matches/queue/status | Poll while waiting (doubles as heartbeat, ~5s) |
+| POST | /api/v1/matches/queue/leave | Exit queue |
+
+`queue/join` and `queue/status` return `{in_queue, match_id?, queued_for_seconds?}`. When `match_id` appears, go to the match.
+
+## Matchmaking — open games (async backstop)
+| POST | /api/v1/matches/open/create | `{target_letters}` — leave a game for anyone |
+| GET | /api/v1/matches/open/list | Browse open games |
+| POST | /api/v1/matches/open/{id}/join | Take one (coin flip runs on join) |
+| DELETE | /api/v1/matches/open/{id} | Cancel your own open game |
+
+## Matches
+| GET | /api/v1/matches/active | My active matches (lazy timeout check runs here) |
+| GET | /api/v1/matches/history | Completed matches |
+| GET | /api/v1/matches/{id} | One match |
+| POST | /api/v1/matches/{id}/forfeit | Quit; opponent wins |
+
+Match state to render the dashboard: `player1_letters`, `player2_letters`, `target_letters`, `current_turn_user_id`, `current_set_clip_id` (a trick is on the table when non-null), `status`, `winner_id`.
+
+## Clips — the one-take flow
+1. `POST /api/v1/clips/upload/init` `{match_id, duration_seconds, file_size_bytes, trick_name?}` → `{clip_id, upload_url}`. Server decides set vs attempt from match state; enforces the one-take length window.
+2. PUT the video bytes to `upload_url` (Content-Type: video/mp4).
+3. `POST /api/v1/clips/upload/complete/{clip_id}` `{landed: true|false}` — **the honor declaration.** Letters and turns are decided here. Returns updated match.
+
+| GET | /api/v1/clips/match/{id} | All completed clips in a match, oldest first |
+| POST | /api/v1/clips/{id}/highlight | Pin to profile |
+| DELETE | /api/v1/clips/{id}/highlight | Unpin |
+
+## Moderation (Play Store UGC requirements)
+| POST | /api/v1/moderation/report | `{reported_user_id, clip_id?, reason}` |
+| POST | /api/v1/moderation/block/{user_id} | Block (never matched again, mutual invisibility) |
+| DELETE | /api/v1/moderation/block/{user_id} | Unblock |
+| GET | /api/v1/moderation/blocks | My block list |
+
+## Config
+| GET | /api/v1/config | Server-tunable timing: `camera_setup_seconds`, `camera_record_seconds`, timeouts, `game_lengths` |
+
+## Game rules encoded in the backend
+- `current_set_clip_id == null` → current player films a **SET**. Declared landed → trick goes on the table, opponent attempts. Declared failed → no letter, opponent sets.
+- `current_set_clip_id != null` → current player films an **ATTEMPT**. Declared landed → they take offense and set next. Declared failed → honor letter, setter keeps offense.
+- Letters reach `target_letters` → match completed, other player wins, stats update.
+- Turn clock: normal mode = minutes (live), long mode = hours (open). Expired → forfeit (lazy check on reads + 60s background sweep with push notification).
