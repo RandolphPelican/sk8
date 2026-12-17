@@ -12,6 +12,8 @@
 
 - Python 3.11. Production database is Postgres; CI is the check that matters.
 - Schema changes need an Alembic migration. Never edit `001` once deployed.
+- Times are timezone-aware: `utcnow()` and `UTCDateTime` from `app/core/clock.py`.
+- Lock a match (`GameService.lock_match`) before changing it.
 - Enum columns use `native_enum=False` (the migrations create VARCHAR).
 - Work on a branch, small commits. Don't push to `main`.
 - Never commit secrets or `.env`.

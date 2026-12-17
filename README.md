@@ -16,15 +16,10 @@ The v1 spec is [DESIGN_V1.md](DESIGN_V1.md).
 
 ### Known gaps in the backend
 
-- A clip can be marked complete without any video being uploaded.
-- A clip started on one turn can be submitted on a later turn.
-- A clip can be submitted after the turn clock has run out.
-- Two players joining the queue at the same instant can deadlock.
-- Each server worker runs its own timeout sweep, so stats could be counted twice.
-- Models declare timezone-aware timestamps; migration `001` creates naive ones.
-  Settle this before the first deploy.
 - No account deletion or terms acceptance yet (Google Play needs both).
 - `SECRET_KEY` and `DEBUG` have unsafe defaults. Set both in production.
+- An upload URL stays valid for 5 minutes, so a submitted video can still be
+  overwritten in that window.
 
 ## Run it locally
 
