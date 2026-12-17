@@ -1,13 +1,14 @@
 import asyncio
 import logging
 from contextlib import asynccontextmanager
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import select, delete, and_
 
 from app.core.config import settings
+from app.core.clock import utcnow
 from app.api.v1 import auth, matches, clips, users, moderation, config, health
 
 logger = logging.getLogger(__name__)
@@ -18,9 +19,7 @@ async def sweep_loop():
     from app.core.database import AsyncSessionLocal
     from app.models.match import Match, MatchStatusEnum
     from app.models.queue import QueueEntry
-    from app.models.user import User
     from app.services.game_service import GameService
-    from app.services.push_service import PushService
 
     while True:
         await asyncio.sleep(60)
@@ -32,19 +31,12 @@ async def sweep_loop():
                 )
                 for match in result.scalars().all():
                     try:
-                        expired = await GameService.expire_if_timed_out(db, match)
-                        if expired and match.winner_id:
-                            winner = await db.get(User, match.winner_id)
-                            loser = await db.get(User, GameService.other_player(match, match.winner_id))
-                            if winner:
-                                await PushService.notify_match_over(winner.expo_push_token, True, match.id)
-                            if loser:
-                                await PushService.notify_match_over(loser.expo_push_token, False, match.id)
+                        await GameService.expire_if_timed_out(db, match)
                     except Exception as e:
                         logger.warning(f"Sweep: match {match.id} expiry failed: {e}")
 
                 # Purge stale queue entries that never got matched
-                stale_before = datetime.utcnow() - timedelta(seconds=settings.QUEUE_STALE_SECONDS * 2)
+                stale_before = utcnow() - timedelta(seconds=settings.QUEUE_STALE_SECONDS * 2)
                 await db.execute(delete(QueueEntry).where(and_(
                     QueueEntry.heartbeat_at < stale_before,
                     QueueEntry.matched_match_id.is_(None),

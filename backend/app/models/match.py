@@ -1,7 +1,8 @@
-from sqlalchemy import Column, String, Integer, DateTime, Enum, ForeignKey, JSON
+from sqlalchemy import Column, String, Integer, Enum, ForeignKey, JSON
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from app.core.database import Base
+from app.core.clock import UTCDateTime
 import enum
 import uuid
 
@@ -42,10 +43,10 @@ class Match(Base):
     winner_id = Column(String, ForeignKey("users.id"), index=True)
 
     # Timestamps
-    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
-    started_at = Column(DateTime(timezone=True))
-    completed_at = Column(DateTime(timezone=True))
-    last_activity = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+    created_at = Column(UTCDateTime, server_default=func.now(), nullable=False)
+    started_at = Column(UTCDateTime)
+    completed_at = Column(UTCDateTime)
+    last_activity = Column(UTCDateTime, server_default=func.now(), onupdate=func.now(), nullable=False)
 
     # Extra data
     extra_data = Column(JSON)

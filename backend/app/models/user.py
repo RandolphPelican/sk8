@@ -1,7 +1,8 @@
-from sqlalchemy import Column, String, Integer, Boolean, DateTime, Enum
+from sqlalchemy import Column, String, Integer, Boolean, Enum
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from app.core.database import Base
+from app.core.clock import UTCDateTime
 import enum
 import uuid
 
@@ -40,9 +41,9 @@ class User(Base):
     is_verified = Column(Boolean, default=False, nullable=False)
 
     # Timestamps
-    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
-    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
-    last_active = Column(DateTime(timezone=True))
+    created_at = Column(UTCDateTime, server_default=func.now(), nullable=False)
+    updated_at = Column(UTCDateTime, onupdate=func.now())
+    last_active = Column(UTCDateTime)
 
     # Relationships
     matches_as_p1 = relationship("Match", foreign_keys="Match.player1_id", back_populates="player1")

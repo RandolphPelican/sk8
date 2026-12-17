@@ -1,10 +1,11 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, or_, and_, delete
-from datetime import datetime, timedelta
+from sqlalchemy import select, or_, and_, delete, text
+from datetime import timedelta
 
 from app.api.deps import get_db, get_current_user
 from app.core.config import settings
+from app.core.clock import utcnow
 from app.models.user import User
 from app.models.match import Match, MatchStatusEnum, MatchModeEnum
 from app.models.queue import QueueEntry
@@ -47,6 +48,15 @@ async def _blocked_pair(db: AsyncSession, a: str, b: str) -> bool:
 
 # ---------------------------------------------------------------- live queue
 
+MATCHMAKING_LOCK = 5348  # arbitrary, just has to be the same for every worker
+
+
+async def _lock_matchmaking(db: AsyncSession) -> None:
+    """Pair one player at a time, so two joiners can't deadlock on each other.
+    Released at commit. SQLite already serializes writes."""
+    if db.get_bind().dialect.name == "postgresql":
+        await db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": MATCHMAKING_LOCK})
+
 @router.post("/queue/join", response_model=QueueStatus)
 async def join_queue(
     payload: QueueJoin,
@@ -59,7 +69,8 @@ async def join_queue(
     Otherwise you wait; poll /queue/status as your heartbeat.
     """
     target = 3 if payload.target_letters == 3 else 5
-    now = datetime.utcnow()
+    await _lock_matchmaking(db)
+    now = utcnow()
     fresh_after = now - timedelta(seconds=settings.QUEUE_STALE_SECONDS)
 
     # Refresh or create my entry
@@ -76,8 +87,7 @@ async def join_queue(
     else:
         mine = QueueEntry(user_id=current_user.id, target_letters=target, joined_at=now, heartbeat_at=now)
         db.add(mine)
-    await db.commit()
-    await db.refresh(mine)
+    await db.flush()  # no commit yet: that would release the matchmaking lock
 
     # Look for the oldest fresh, unmatched, compatible opponent
     result = await db.execute(
@@ -118,7 +128,8 @@ async def join_queue(
             await PushService.notify_match_found(opponent.expo_push_token, current_user.username, match.id)
         return QueueStatus(in_queue=False, match_id=match.id)
 
-    return QueueStatus(in_queue=True, queued_for_seconds=int((now - mine.joined_at.replace(tzinfo=None)).total_seconds()))
+    await db.commit()
+    return QueueStatus(in_queue=True, queued_for_seconds=int((now - mine.joined_at).total_seconds()))
 
 
 @router.get("/queue/status", response_model=QueueStatus)
@@ -136,10 +147,10 @@ async def queue_status(
         await db.delete(mine)
         await db.commit()
         return QueueStatus(in_queue=False, match_id=match_id)
-    now = datetime.utcnow()
+    now = utcnow()
     mine.heartbeat_at = now
     await db.commit()
-    return QueueStatus(in_queue=True, queued_for_seconds=int((now - mine.joined_at.replace(tzinfo=None)).total_seconds()))
+    return QueueStatus(in_queue=True, queued_for_seconds=int((now - mine.joined_at).total_seconds()))
 
 
 @router.post("/queue/leave", response_model=QueueStatus)
@@ -213,7 +224,7 @@ async def join_open_game(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    match = await db.get(Match, match_id)
+    match = await GameService.lock_match(db, match_id)
     if not match or match.status != MatchStatusEnum.PENDING:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Open game not found or already taken")
     if match.player1_id == current_user.id:
@@ -221,7 +232,7 @@ async def join_open_game(
     if await _blocked_pair(db, current_user.id, match.player1_id):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Open game not found or already taken")
 
-    now = datetime.utcnow()
+    now = utcnow()
     match.player2_id = current_user.id
     match.status = MatchStatusEnum.ACTIVE
     match.current_turn_user_id = GameService.coin_flip(match.player1_id, current_user.id)
@@ -242,7 +253,7 @@ async def cancel_open_game(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    match = await db.get(Match, match_id)
+    match = await GameService.lock_match(db, match_id)
     if not match or match.player1_id != current_user.id or match.status != MatchStatusEnum.PENDING:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Open game not found")
     match.status = MatchStatusEnum.ABANDONED
@@ -310,7 +321,7 @@ async def forfeit_match(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    match = await db.get(Match, match_id)
+    match = await GameService.lock_match(db, match_id)
     if not match:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Match not found")
     match = await GameService.forfeit_match(db, match, current_user.id)

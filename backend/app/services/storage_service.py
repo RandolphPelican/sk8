@@ -1,7 +1,13 @@
+import asyncio
+
 import boto3
 from botocore.config import Config
-from botocore.exceptions import ClientError
+from botocore.exceptions import BotoCoreError, ClientError
 from app.core.config import settings
+
+
+class StorageUnavailable(Exception):
+    pass
 
 
 class StorageService:
@@ -50,6 +56,24 @@ class StorageService:
         if settings.S3_ENDPOINT_URL:
             return f"{settings.S3_ENDPOINT_URL}/{settings.S3_BUCKET_NAME}/{key}"
         return f"https://{settings.S3_BUCKET_NAME}.s3.{settings.S3_REGION}.amazonaws.com/{key}"
+
+    @staticmethod
+    async def get_uploaded_size(clip_id: str) -> int | None:
+        """Size of the uploaded video in bytes, or None if nothing is there.
+        Raises StorageUnavailable if storage can't be asked."""
+        def head():
+            return StorageService.get_s3_client().head_object(
+                Bucket=settings.S3_BUCKET_NAME, Key=f"clips/{clip_id}.mp4"
+            )
+        try:
+            response = await asyncio.to_thread(head)
+        except ClientError as e:
+            if e.response.get("Error", {}).get("Code") in ("404", "NoSuchKey", "NotFound"):
+                return None
+            raise StorageUnavailable(str(e)) from e
+        except BotoCoreError as e:
+            raise StorageUnavailable(str(e)) from e
+        return response["ContentLength"]
 
     @staticmethod
     async def delete_clip(clip_id: str) -> bool:

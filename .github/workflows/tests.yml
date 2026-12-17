@@ -37,4 +37,5 @@ jobs:
           python-version: "3.11"
       - run: pip install -r requirements.txt
       - run: alembic upgrade head
+      - run: alembic check  # fails if models and migrations drift apart
       - run: python -m pytest -q

@@ -5,13 +5,16 @@ Set TEST_DATABASE_URL to run them against a real database that has already had
 emptied after every test, so never point it at data you care about.
 """
 import os
+from unittest.mock import AsyncMock
 
+import pytest
 import pytest_asyncio
 from httpx import AsyncClient, ASGITransport
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker
 from sqlalchemy.pool import NullPool, StaticPool
 
 from app.main import app
+from app.services.storage_service import StorageService
 from app.core.database import Base
 from app.api.deps import get_db as deps_get_db
 from app.core.database import get_db as core_get_db
@@ -44,6 +47,17 @@ async def override_get_db():
 
 app.dependency_overrides[deps_get_db] = override_get_db
 app.dependency_overrides[core_get_db] = override_get_db
+
+
+@pytest.fixture(autouse=True)
+def uploaded_video(monkeypatch):
+    """There is no real storage in tests: pretend every upload arrived.
+    Change `.return_value` to fake a missing or oversized file."""
+    fake = AsyncMock(return_value=5_000_000)
+    monkeypatch.setattr(StorageService, "get_uploaded_size", fake)
+    monkeypatch.setattr(StorageService, "generate_upload_url", AsyncMock(return_value="https://fake-storage/upload"))
+    monkeypatch.setattr(StorageService, "delete_clip", AsyncMock(return_value=True))
+    return fake
 
 
 @pytest_asyncio.fixture

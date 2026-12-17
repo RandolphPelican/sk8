@@ -10,6 +10,7 @@ Flow:
 First to target_letters (3 = SK8, 5 = SKATE) loses. Honor system all the way down.
 """
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select
 from fastapi import HTTPException, status
 from datetime import datetime, timedelta
 import secrets
@@ -18,6 +19,8 @@ from app.models.match import Match, MatchStatusEnum, MatchModeEnum
 from app.models.clip import Clip, ClipTypeEnum
 from app.models.user import User
 from app.core.config import settings
+from app.core.clock import utcnow
+from app.services.push_service import PushService
 
 
 class GameService:
@@ -32,23 +35,57 @@ class GameService:
         return secrets.choice([a_id, b_id])
 
     @staticmethod
+    async def lock_match(db: AsyncSession, match_id: str) -> Match | None:
+        """Fresh copy of the match, row-locked until the next commit/rollback.
+        Anything that changes a match goes through this first."""
+        result = await db.execute(
+            select(Match).where(Match.id == match_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        return result.scalar_one_or_none()
+
+    @staticmethod
+    def turn_started(match: Match) -> datetime:
+        return match.last_activity or match.started_at or match.created_at
+
+    @staticmethod
+    def timed_out(match: Match) -> bool:
+        return (
+            match.status == MatchStatusEnum.ACTIVE
+            and match.current_turn_user_id is not None
+            and utcnow() > GameService.turn_deadline(match)
+        )
+
+    @staticmethod
     def turn_deadline(match: Match) -> datetime:
-        base = match.last_activity or match.started_at or match.created_at
+        base = GameService.turn_started(match)
         if match.mode == MatchModeEnum.NORMAL:
             return base + timedelta(minutes=settings.NORMAL_MODE_TIMEOUT_MINUTES)
         return base + timedelta(hours=settings.LONG_MODE_TIMEOUT_HOURS)
 
     @staticmethod
     async def expire_if_timed_out(db: AsyncSession, match: Match) -> bool:
-        """Lazy timeout check on read. Clock ran out -> current player forfeits."""
-        if match.status != MatchStatusEnum.ACTIVE:
+        """Hard clock: zero means the current player forfeits. Safe to call from
+        several places at once; only one caller records the result."""
+        if not GameService.timed_out(match):
             return False
-        if not match.current_turn_user_id:
+        locked = await GameService.lock_match(db, match.id)  # also refreshes `match`
+        if not GameService.timed_out(locked):
+            await db.commit()  # someone else got there first; release the lock
             return False
-        if datetime.utcnow() > GameService.turn_deadline(match).replace(tzinfo=None):
-            await GameService.forfeit_match(db, match, match.current_turn_user_id)
-            return True
-        return False
+        await GameService.forfeit_match(db, locked, locked.current_turn_user_id)
+        await GameService.notify_result(db, locked)
+        return True
+
+    @staticmethod
+    async def notify_result(db: AsyncSession, match: Match) -> None:
+        winner = await db.get(User, match.winner_id)
+        loser = await db.get(User, GameService.other_player(match, match.winner_id))
+        if winner:
+            await PushService.notify_match_over(winner.expo_push_token, True, match.id)
+        if loser:
+            await PushService.notify_match_over(loser.expo_push_token, False, match.id)
 
     @staticmethod
     def validate_turn(match: Match, user_id: str) -> None:
@@ -104,7 +141,7 @@ class GameService:
                     match.player2_letters += 1
                 match.current_turn_user_id = opponent_id
 
-        match.last_activity = datetime.utcnow()
+        match.last_activity = utcnow()
 
         # Check for game over
         if match.player1_letters >= match.target_letters:
@@ -121,7 +158,7 @@ class GameService:
         match.status = MatchStatusEnum.COMPLETED
         match.winner_id = winner_id
         match.current_turn_user_id = None
-        match.completed_at = datetime.utcnow()
+        match.completed_at = utcnow()
         await GameService.update_player_stats(db, match)
 
     @staticmethod

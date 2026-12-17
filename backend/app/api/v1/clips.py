@@ -1,10 +1,9 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, and_
-from datetime import datetime
-
 from app.api.deps import get_db, get_current_user
 from app.core.config import settings
+from app.core.clock import utcnow
 from app.models.user import User
 from app.models.match import Match, MatchStatusEnum
 from app.models.clip import Clip, ClipTypeEnum
@@ -14,7 +13,7 @@ from app.schemas.clip import (
 )
 from app.schemas.match import MatchResponse
 from app.services.game_service import GameService
-from app.services.storage_service import StorageService
+from app.services.storage_service import StorageService, StorageUnavailable
 from app.services.push_service import PushService
 
 router = APIRouter()
@@ -49,19 +48,33 @@ async def init_clip_upload(
             detail=f"File too large: max {settings.MAX_CLIP_SIZE_MB}MB",
         )
 
-    clip_type = ClipTypeEnum.TRICK_SET if match.current_set_clip_id is None else ClipTypeEnum.TRICK_MATCH
+    # Lock so two simultaneous requests can't both create a clip
+    match = await GameService.lock_match(db, match.id)
+    GameService.validate_turn(match, current_user.id)
 
-    clip = Clip(
-        match_id=match.id,
-        user_id=current_user.id,
-        clip_type=clip_type,
-        duration_seconds=upload_request.duration_seconds,
-        file_size_bytes=upload_request.file_size_bytes,
-        trick_name=upload_request.trick_name,
-        recorded_at=datetime.utcnow(),
-        video_url="",
-    )
-    db.add(clip)
+    # One clip per turn. Asking again (failed upload, app restart) hands back the
+    # same one, so nobody can stockpile spare takes.
+    result = await db.execute(select(Clip).where(and_(
+        Clip.match_id == match.id,
+        Clip.user_id == current_user.id,
+        Clip.upload_complete.is_(False),
+        Clip.recorded_at >= GameService.turn_started(match),
+    )).order_by(Clip.recorded_at.asc()).limit(1))
+    clip = result.scalar_one_or_none()
+
+    if clip is None:
+        clip = Clip(
+            match_id=match.id,
+            user_id=current_user.id,
+            clip_type=(ClipTypeEnum.TRICK_SET if match.current_set_clip_id is None
+                       else ClipTypeEnum.TRICK_MATCH),
+            recorded_at=utcnow(),
+            video_url="",
+        )
+        db.add(clip)
+    clip.duration_seconds = upload_request.duration_seconds
+    clip.file_size_bytes = upload_request.file_size_bytes
+    clip.trick_name = upload_request.trick_name
     await db.commit()
     await db.refresh(clip)
 
@@ -90,10 +103,34 @@ async def complete_clip_upload(
     if clip.upload_complete:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Clip already submitted")
 
+    match = await GameService.lock_match(db, clip.match_id)
+    # Hard clock: if time is up, the turn is forfeited no matter what was filmed
+    if await GameService.expire_if_timed_out(db, match):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Time's up: turn forfeited")
+    GameService.validate_turn(match, current_user.id)
+
+    await db.refresh(clip)  # re-read under the lock (double-tap protection)
+    if clip.upload_complete:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Clip already submitted")
+    if clip.recorded_at < GameService.turn_started(match):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Clip is from an earlier turn")
+
+    try:
+        size = await StorageService.get_uploaded_size(clip.id)
+    except StorageUnavailable:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                            detail="Video storage unavailable, try again")
+    if not size:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No video uploaded for this clip")
+    if size > settings.MAX_CLIP_SIZE_MB * 1024 * 1024:
+        await StorageService.delete_clip(clip.id)
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                            detail=f"File too large: max {settings.MAX_CLIP_SIZE_MB}MB")
+
+    clip.file_size_bytes = size
     clip.video_url = await StorageService.get_clip_url(clip.id)
     clip.upload_complete = True
 
-    match = await db.get(Match, clip.match_id)
     match = await GameService.submit_clip(
         db, match, current_user.id, clip, declared_landed=declaration.landed
     )
