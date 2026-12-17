@@ -1,13 +1,16 @@
 # SK8 API v2 — Endpoints
 
-Auth: `Authorization: Bearer <token>` on everything except register/login/config/health.
+Auth: `Authorization: Bearer <token>` on everything except register/login/config/health and the web pages.
 
 ## Auth
 | Method | Path | What |
 |---|---|---|
-| POST | /api/v1/auth/register | `{username, email, password, stance}` → token |
+| POST | /api/v1/auth/register | `{username, email, password, stance, accept_terms: true}` → token. Username 3–20 characters. |
 | POST | /api/v1/auth/login | `{username, password}` → token |
 | GET | /api/v1/auth/me | Current user |
+| POST | /api/v1/auth/delete-account | `{password}`. Leaves matches, deletes videos, anonymizes the account |
+
+Repeated wrong passwords get 429.
 
 ## Users
 | POST | /api/v1/users/push-token | Register Expo push token |
@@ -37,8 +40,8 @@ Match state to render the dashboard: `player1_letters`, `player2_letters`, `targ
 
 ## Clips — the one-take flow
 1. `POST /api/v1/clips/upload/init` `{match_id, duration_seconds, file_size_bytes, trick_name?}` → `{clip_id, upload_url}`. Server decides set vs attempt from match state; enforces the one-take length window. One clip per turn: calling again returns the same `clip_id` with a fresh URL.
-2. PUT the video bytes to `upload_url` (Content-Type: video/mp4).
-3. `POST /api/v1/clips/upload/complete/{clip_id}` `{landed: true|false}` — **the honor declaration.** Letters and turns are decided here. Returns updated match. Refused if no video was uploaded (400), the clock ran out (400, match forfeited), or storage is unreachable (503, retry).
+2. PUT the video bytes to `upload_url` (Content-Type: video/mp4). On submit the server copies it to a key no upload link can write to, so it cannot be swapped afterwards.
+3. `POST /api/v1/clips/upload/complete/{clip_id}` `{landed: true|false, trick_name?}` — **the honor declaration.** Letters and turns are decided here. Returns updated match. Refused if no video was uploaded (400), the clock ran out (400, match forfeited), or storage is unreachable (503, retry).
 
 | GET | /api/v1/clips/match/{id} | All completed clips in a match, oldest first |
 | POST | /api/v1/clips/{id}/highlight | Pin to profile |
@@ -46,12 +49,16 @@ Match state to render the dashboard: `player1_letters`, `player2_letters`, `targ
 
 ## Moderation (Play Store UGC requirements)
 | POST | /api/v1/moderation/report | `{reported_user_id, clip_id?, reason}` |
-| POST | /api/v1/moderation/block/{user_id} | Block (never matched again, mutual invisibility) |
+| POST | /api/v1/moderation/block/{user_id} | Block (ends your shared matches with no win or loss, never matched again, mutual invisibility) |
 | DELETE | /api/v1/moderation/block/{user_id} | Unblock |
 | GET | /api/v1/moderation/blocks | My block list |
 
+## Web pages
+| GET | /terms, /privacy | Policy pages |
+| GET, POST | /delete-account | Account deletion without the app (Play requirement) |
+
 ## Config
-| GET | /api/v1/config | Server-tunable timing: `camera_setup_seconds`, `camera_record_seconds`, timeouts, `game_lengths` |
+| GET | /api/v1/config | Server-tunable timing: `camera_setup_seconds`, `camera_record_seconds`, timeouts, `game_lengths`, `max_clip_size_mb`, `min_age`, `terms_version` |
 
 ## Game rules encoded in the backend
 - `current_set_clip_id == null` → current player films a **SET**. Declared landed → trick goes on the table, opponent attempts. Declared failed → no letter, opponent sets.

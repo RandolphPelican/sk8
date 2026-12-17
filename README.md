@@ -9,17 +9,18 @@ The v1 spec is [DESIGN_V1.md](DESIGN_V1.md).
 
 | Piece | State |
 |---|---|
-| Backend (FastAPI) | Built, not deployed |
-| Mobile app (Expo) | Not started |
-| Deployment (Fly.io Tokyo + Cloudflare R2) | Not started |
-| Google Play | Not started |
+| Backend (FastAPI), `backend/` | Built and tested, not deployed |
+| Mobile app (Expo, Android first), `app/` | Built; **not yet run on a real phone** |
+| Deployment (Fly.io Tokyo + Cloudflare R2) | Configured, not done: [docs/DEPLOY.md](docs/DEPLOY.md) |
+| Google Play | Not registered: [docs/DEPLOY.md](docs/DEPLOY.md) |
 
-### Known gaps in the backend
+### Known gaps
 
-- No account deletion or terms acceptance yet (Google Play needs both).
-- `SECRET_KEY` and `DEBUG` have unsafe defaults. Set both in production.
-- An upload URL stays valid for 5 minutes, so a submitted video can still be
-  overwritten in that window.
+- Camera, sound, upload, autoplay and push are untested on a device.
+- No password reset and no email verification. Forgotten passwords are handled by email.
+- Nothing screens a video before the opponent sees it; moderation is report and block.
+- The login rate limit is counted per server process.
+- Terms, privacy text and the Japanese strings are drafts that need review.
 
 ## Run it locally
 
@@ -45,6 +46,20 @@ the R2 values.
 
 API docs: http://localhost:8000/api/docs (only when `DEBUG=True`).
 Endpoint list: [docs/API_ENDPOINTS.md](docs/API_ENDPOINTS.md).
+
+## The app
+
+Needs Node 22.13 or newer.
+
+```powershell
+cd app
+npm.cmd ci
+copy .env.example .env
+npm.cmd start
+```
+
+Set `EXPO_PUBLIC_API_URL` in `.env` to your PC's Wi-Fi address, and start the
+server with `--host 0.0.0.0`. `npm.cmd run typecheck` and `npm.cmd test` check it.
 
 ## Tests
 

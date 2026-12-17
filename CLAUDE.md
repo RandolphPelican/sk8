@@ -2,7 +2,15 @@
 
 `DESIGN_V1.md` is the spec. Anything in its "Later pile" does not get built.
 
-## Commands (run from `backend/`)
+Layout: `backend/` (FastAPI), `app/` (Expo SDK 58, TypeScript), `docs/DEPLOY.md`.
+
+## App commands (run from `app/`)
+
+- `npm ci`, `npm run typecheck`, `npm test`
+- Add packages with `npx expo install <name>` so versions match the SDK.
+- Every user-facing string goes in `src/lib/strings.ts`, in both English and Japanese.
+
+## Backend commands (run from `backend/`)
 
 - Setup: `uv venv --python 3.11 && uv pip install -r requirements.txt`
 - Tests: `.venv/bin/python -m pytest -q` (Windows: `.venv\Scripts\python`)
