@@ -106,7 +106,7 @@ async def complete_clip_upload(
     match = await GameService.lock_match(db, clip.match_id)
     # Hard clock: if time is up, the turn is forfeited no matter what was filmed
     if await GameService.expire_if_timed_out(db, match):
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Time's up: turn forfeited")
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Time's up: match forfeited")
     GameService.validate_turn(match, current_user.id)
 
     await db.refresh(clip)  # re-read under the lock (double-tap protection)

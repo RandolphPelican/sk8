@@ -38,7 +38,7 @@ Match state to render the dashboard: `player1_letters`, `player2_letters`, `targ
 ## Clips — the one-take flow
 1. `POST /api/v1/clips/upload/init` `{match_id, duration_seconds, file_size_bytes, trick_name?}` → `{clip_id, upload_url}`. Server decides set vs attempt from match state; enforces the one-take length window. One clip per turn: calling again returns the same `clip_id` with a fresh URL.
 2. PUT the video bytes to `upload_url` (Content-Type: video/mp4).
-3. `POST /api/v1/clips/upload/complete/{clip_id}` `{landed: true|false}` — **the honor declaration.** Letters and turns are decided here. Returns updated match. Refused if no video was uploaded (400), the clock ran out (400, turn forfeited), or storage is unreachable (503, retry).
+3. `POST /api/v1/clips/upload/complete/{clip_id}` `{landed: true|false}` — **the honor declaration.** Letters and turns are decided here. Returns updated match. Refused if no video was uploaded (400), the clock ran out (400, match forfeited), or storage is unreachable (503, retry).
 
 | GET | /api/v1/clips/match/{id} | All completed clips in a match, oldest first |
 | POST | /api/v1/clips/{id}/highlight | Pin to profile |
@@ -57,4 +57,4 @@ Match state to render the dashboard: `player1_letters`, `player2_letters`, `targ
 - `current_set_clip_id == null` → current player films a **SET**. Declared landed → trick goes on the table, opponent attempts. Declared failed → no letter, opponent sets.
 - `current_set_clip_id != null` → current player films an **ATTEMPT**. Declared landed → they take offense and set next. Declared failed → honor letter, setter keeps offense.
 - Letters reach `target_letters` → match completed, other player wins, stats update.
-- Turn clock: normal mode = minutes (live), long mode = hours (open). Hard clock: the upload and declaration must arrive before it hits zero, otherwise forfeit (checked on reads and submits, plus a 60s background sweep). Timestamps are UTC with an explicit offset.
+- Turn clock: normal mode = minutes (live), long mode = hours (open). Hard clock: the upload and declaration must arrive before it hits zero, otherwise you forfeit the match (checked on reads and submits, plus a 60s background sweep). Timestamps are UTC with an explicit offset.
