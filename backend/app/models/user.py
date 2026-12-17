@@ -20,7 +20,7 @@ class User(Base):
     hashed_password = Column(String, nullable=False)
 
     # Skater Identity
-    stance = Column(Enum(StanceEnum), nullable=False)
+    stance = Column(Enum(StanceEnum, native_enum=False), nullable=False)
 
     # Stats
     wins = Column(Integer, default=0, nullable=False)

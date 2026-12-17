@@ -21,7 +21,7 @@ class Clip(Base):
     user_id = Column(String, ForeignKey("users.id"), nullable=False, index=True)
 
     # Clip Info
-    clip_type = Column(Enum(ClipTypeEnum), nullable=False)
+    clip_type = Column(Enum(ClipTypeEnum, native_enum=False), nullable=False)
     declared_landed = Column(Boolean, nullable=True)  # honor declaration; null until upload completed
 
     # Video Storage

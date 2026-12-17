@@ -28,8 +28,8 @@ class Match(Base):
     player2_id = Column(String, ForeignKey("users.id"), nullable=True, index=True)  # null while open game pending
 
     # Match Config
-    mode = Column(Enum(MatchModeEnum), nullable=False, default=MatchModeEnum.NORMAL)
-    status = Column(Enum(MatchStatusEnum), nullable=False, default=MatchStatusEnum.PENDING)
+    mode = Column(Enum(MatchModeEnum, native_enum=False), nullable=False, default=MatchModeEnum.NORMAL)
+    status = Column(Enum(MatchStatusEnum, native_enum=False), nullable=False, default=MatchStatusEnum.PENDING)
     target_letters = Column(Integer, nullable=False, default=5)  # 3 = SK8, 5 = SKATE
 
     # Game State
