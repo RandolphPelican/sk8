@@ -10,6 +10,7 @@ from sqlalchemy import select, delete, and_
 from app.core.config import settings
 from app.core.clock import utcnow
 from app.api.v1 import auth, matches, clips, users, moderation, config, health
+from app import pages
 
 logger = logging.getLogger(__name__)
 
@@ -89,3 +90,4 @@ app.include_router(clips.router, prefix="/api/v1/clips", tags=["clips"])
 app.include_router(moderation.router, prefix="/api/v1/moderation", tags=["moderation"])
 app.include_router(config.router, prefix="/api/v1", tags=["config"])
 app.include_router(health.router, prefix="/api/v1", tags=["health"])
+app.include_router(pages.router, tags=["pages"])

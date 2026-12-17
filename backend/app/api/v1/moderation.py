@@ -4,7 +4,9 @@ from sqlalchemy import select, and_, delete
 
 from app.api.deps import get_db, get_current_user
 from app.models.user import User
+from app.models.clip import Clip
 from app.models.moderation import Report, Block
+from app.services.account_service import AccountService
 from app.schemas.moderation import ReportCreate, BlockResponse, BlockListResponse
 
 router = APIRouter()
@@ -20,6 +22,12 @@ async def report(
     target = await db.get(User, payload.reported_user_id)
     if not target:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    if target.id == current_user.id:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cannot report yourself")
+    if payload.clip_id:
+        clip = await db.get(Clip, payload.clip_id)
+        if not clip or clip.user_id != target.id:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Clip not found")
     r = Report(
         reporter_id=current_user.id,
         reported_user_id=payload.reported_user_id,
@@ -48,6 +56,7 @@ async def block_user(
     if not existing.scalars().first():
         db.add(Block(blocker_id=current_user.id, blocked_id=user_id))
         await db.commit()
+    await AccountService.abandon_matches_between(db, current_user.id, user_id)
     return {"blocked": user_id}
 
 

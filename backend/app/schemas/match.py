@@ -41,6 +41,7 @@ class MatchResponse(BaseModel):
     started_at: Optional[datetime] = None
     completed_at: Optional[datetime] = None
     last_activity: datetime
+    turn_seconds_left: Optional[int] = None  # counted by the server, so phone clocks don't matter
 
     class Config:
         from_attributes = True

@@ -36,6 +36,9 @@ class Clip(Base):
     trick_name = Column(String(200))
     trick_description = Column(String(500))
 
+    # Taken down by moderation
+    removed_at = Column(UTCDateTime)
+
     # Profile highlights
     is_highlight = Column(Boolean, default=False, nullable=False)
 

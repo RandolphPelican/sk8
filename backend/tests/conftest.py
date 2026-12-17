@@ -55,8 +55,10 @@ def uploaded_video(monkeypatch):
     Change `.return_value` to fake a missing or oversized file."""
     fake = AsyncMock(return_value=5_000_000)
     monkeypatch.setattr(StorageService, "get_uploaded_size", fake)
+    monkeypatch.setattr(StorageService, "publish_clip", AsyncMock(side_effect=lambda clip_id: fake.return_value))
     monkeypatch.setattr(StorageService, "generate_upload_url", AsyncMock(return_value="https://fake-storage/upload"))
     monkeypatch.setattr(StorageService, "delete_clip", AsyncMock(return_value=True))
+    monkeypatch.setattr(StorageService, "playback_url", lambda clip_id: f"https://fake-storage/clips/{clip_id}.mp4")
     return fake
 
 
@@ -86,6 +88,7 @@ async def register_user(client, username: str, stance: str = "regular") -> dict:
         "email": f"{username}@test.com",
         "password": "password123",
         "stance": stance,
+        "accept_terms": True,
     })
     assert resp.status_code == 201, resp.text
     token = resp.json()["access_token"]

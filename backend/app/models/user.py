@@ -36,6 +36,11 @@ class User(Base):
     # Push notifications
     expo_push_token = Column(String, nullable=True)
 
+    # Terms acceptance and account removal
+    terms_version = Column(String(20))
+    terms_accepted_at = Column(UTCDateTime)
+    deleted_at = Column(UTCDateTime)
+
     # Account Status
     is_active = Column(Boolean, default=True, nullable=False)
     is_verified = Column(Boolean, default=False, nullable=False)

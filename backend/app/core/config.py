@@ -1,3 +1,4 @@
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings
 from typing import List
 
@@ -34,6 +35,32 @@ class Settings(BaseSettings):
     # Video
     MAX_CLIP_DURATION_SECONDS: int = 30
     MAX_CLIP_SIZE_MB: int = 60
+
+    # Accounts and policy pages
+    MIN_AGE: int = 18
+    TERMS_VERSION: str = "2026-12"
+    OPERATOR_NAME: str = "SK8"
+    CONTACT_EMAIL: str = ""                   # shown on the terms / privacy pages
+
+    @field_validator("DATABASE_URL")
+    @classmethod
+    def async_driver(cls, url: str) -> str:
+        """Hosts hand out postgres:// URLs; SQLAlchemy needs the asyncpg form."""
+        for prefix in ("postgres://", "postgresql://"):
+            if url.startswith(prefix):
+                url = "postgresql+asyncpg://" + url[len(prefix):]
+        return url.replace("sslmode=", "ssl=")
+
+    @model_validator(mode="after")
+    def safe_in_production(self):
+        if self.ENVIRONMENT == "production":
+            if len(self.SECRET_KEY) < 32 or self.SECRET_KEY.startswith("change"):
+                raise ValueError("Set SECRET_KEY to a long random string in production")
+            if self.DEBUG:
+                raise ValueError("Set DEBUG=False in production")
+            if not self.CONTACT_EMAIL:
+                raise ValueError("Set CONTACT_EMAIL in production (the policy pages show it)")
+        return self
 
     class Config:
         env_file = ".env"

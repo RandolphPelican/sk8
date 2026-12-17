@@ -14,4 +14,6 @@ async def get_client_config():
         "long_mode_timeout_hours": settings.LONG_MODE_TIMEOUT_HOURS,
         "game_lengths": [3, 5],
         "max_clip_size_mb": settings.MAX_CLIP_SIZE_MB,
+        "min_age": settings.MIN_AGE,
+        "terms_version": settings.TERMS_VERSION,
     }

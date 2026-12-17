@@ -1,11 +1,9 @@
 """Full honor-system game flow: sets, attempts, letters, winning."""
 import pytest
-from unittest.mock import patch, AsyncMock
 from tests.conftest import register_user
 
 pytestmark = pytest.mark.asyncio
 
-FAKE_UPLOAD_URL = "https://fake-storage/upload"
 
 
 async def make_match(client, name_a, name_b, target_letters=3):
@@ -26,19 +24,17 @@ async def make_match(client, name_a, name_b, target_letters=3):
 
 
 async def send_clip(client, match_id, headers, landed: bool, trick="kickflip"):
-    with patch("app.api.v1.clips.StorageService.generate_upload_url", new=AsyncMock(return_value=FAKE_UPLOAD_URL)), \
-         patch("app.api.v1.clips.StorageService.get_clip_url", new=AsyncMock(return_value="https://fake-storage/clip.mp4")):
-        resp = await client.post("/api/v1/clips/upload/init", json={
-            "match_id": match_id,
-            "duration_seconds": 14.5,
-            "file_size_bytes": 5_000_000,
-            "trick_name": trick,
-        }, headers=headers)
-        assert resp.status_code == 200, resp.text
-        clip_id = resp.json()["clip_id"]
-        resp = await client.post(f"/api/v1/clips/upload/complete/{clip_id}", json={"landed": landed}, headers=headers)
-        assert resp.status_code == 200, resp.text
-        return resp.json()
+    resp = await client.post("/api/v1/clips/upload/init", json={
+        "match_id": match_id,
+        "duration_seconds": 14.5,
+        "file_size_bytes": 5_000_000,
+        "trick_name": trick,
+    }, headers=headers)
+    assert resp.status_code == 200, resp.text
+    clip_id = resp.json()["clip_id"]
+    resp = await client.post(f"/api/v1/clips/upload/complete/{clip_id}", json={"landed": landed}, headers=headers)
+    assert resp.status_code == 200, resp.text
+    return resp.json()
 
 
 async def test_set_landed_passes_turn_to_attempter(client):

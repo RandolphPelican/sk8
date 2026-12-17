@@ -1,4 +1,6 @@
-from pydantic import BaseModel, EmailStr, Field
+import re
+
+from pydantic import BaseModel, EmailStr, Field, field_validator
 from datetime import datetime
 from typing import Optional
 from app.models.user import StanceEnum
@@ -13,12 +15,28 @@ class UserBase(BaseModel):
 
 # Schema for user registration
 class UserCreate(UserBase):
+    username: str = Field(..., min_length=3, max_length=20)
     password: str = Field(..., min_length=8, max_length=100)
+    accept_terms: bool = False
+
+    @field_validator("username")
+    @classmethod
+    def clean_username(cls, name: str) -> str:
+        # \w covers Japanese too; no spaces or slashes (names go in URLs)
+        if not re.fullmatch(r"[\w.\-]+", name):
+            raise ValueError("Letters, numbers, _ . - only")
+        if name.lower().startswith("deleted_"):
+            raise ValueError("That name is reserved")
+        return name
 
 
 # Schema for user login
 class UserLogin(BaseModel):
     username: str
+    password: str
+
+
+class AccountDelete(BaseModel):
     password: str
 
 

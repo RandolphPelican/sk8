@@ -23,6 +23,9 @@ router = APIRouter()
 
 def _match_response(match: Match, p1: User | None = None, p2: User | None = None) -> MatchResponse:
     resp = MatchResponse.model_validate(match)
+    if match.status == MatchStatusEnum.ACTIVE and match.current_turn_user_id:
+        left = (GameService.turn_deadline(match) - utcnow()).total_seconds()
+        resp.turn_seconds_left = max(0, int(left))
     if p1:
         resp.player1_username = p1.username
     if p2:
@@ -30,7 +33,7 @@ def _match_response(match: Match, p1: User | None = None, p2: User | None = None
     return resp
 
 
-async def _usernames(db: AsyncSession, match: Match) -> MatchResponse:
+async def match_out(db: AsyncSession, match: Match) -> MatchResponse:
     p1 = await db.get(User, match.player1_id) if match.player1_id else None
     p2 = await db.get(User, match.player2_id) if match.player2_id else None
     return _match_response(match, p1, p2)
@@ -182,7 +185,7 @@ async def create_open_game(
     db.add(match)
     await db.commit()
     await db.refresh(match)
-    return await _usernames(db, match)
+    return await match_out(db, match)
 
 
 @router.get("/open/list", response_model=OpenGameListResponse)
@@ -244,7 +247,7 @@ async def join_open_game(
     creator = await db.get(User, match.player1_id)
     if creator:
         await PushService.notify_match_found(creator.expo_push_token, current_user.username, match.id)
-    return await _usernames(db, match)
+    return await match_out(db, match)
 
 
 @router.delete("/open/{match_id}", response_model=dict)
@@ -279,7 +282,7 @@ async def get_active_matches(
     for m in matches:
         if m.status == MatchStatusEnum.ACTIVE:
             await GameService.expire_if_timed_out(db, m)
-        out.append(await _usernames(db, m))
+        out.append(await match_out(db, m))
     return MatchListResponse(matches=out, total=len(out))
 
 
@@ -296,7 +299,7 @@ async def get_match_history(
     ))
     result = await db.execute(base.order_by(Match.completed_at.desc()).limit(limit).offset(offset))
     matches = result.scalars().all()
-    out = [await _usernames(db, m) for m in matches]
+    out = [await match_out(db, m) for m in matches]
     return MatchListResponse(matches=out, total=len(out))
 
 
@@ -312,7 +315,7 @@ async def get_match(
     if current_user.id not in [match.player1_id, match.player2_id]:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not a player in this match")
     await GameService.expire_if_timed_out(db, match)
-    return await _usernames(db, match)
+    return await match_out(db, match)
 
 
 @router.post("/{match_id}/forfeit", response_model=MatchResponse)
@@ -328,4 +331,4 @@ async def forfeit_match(
     winner = await db.get(User, match.winner_id)
     if winner:
         await PushService.notify_match_over(winner.expo_push_token, won=True, match_id=match.id)
-    return await _usernames(db, match)
+    return await match_out(db, match)

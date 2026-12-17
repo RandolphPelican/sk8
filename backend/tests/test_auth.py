@@ -11,7 +11,7 @@ async def test_register_user(client: AsyncClient):
             "username": "test_user",
             "email": "test@example.com",
             "password": "testpass123",
-            "stance": "regular"
+            "stance": "regular", "accept_terms": True
         }
     )
     
@@ -28,7 +28,7 @@ async def test_register_duplicate_username(client: AsyncClient):
         "username": "duplicate",
         "email": "test1@example.com",
         "password": "testpass123",
-        "stance": "regular"
+        "stance": "regular", "accept_terms": True
     }
     
     # Register first time
@@ -52,7 +52,7 @@ async def test_login(client: AsyncClient):
             "username": "login_test",
             "email": "login@example.com",
             "password": "testpass123",
-            "stance": "goofy"
+            "stance": "goofy", "accept_terms": True
         }
     )
     
@@ -94,7 +94,7 @@ async def test_get_current_user(client: AsyncClient):
             "username": "me_test",
             "email": "me@example.com",
             "password": "testpass123",
-            "stance": "regular"
+            "stance": "regular", "accept_terms": True
         }
     )
     token = reg_response.json()["access_token"]

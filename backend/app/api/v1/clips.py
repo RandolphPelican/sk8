@@ -11,7 +11,9 @@ from app.schemas.clip import (
     ClipUploadRequest, ClipUploadResponse, ClipComplete,
     ClipResponse, ClipListResponse,
 )
+from app.models.moderation import Block
 from app.schemas.match import MatchResponse
+from app.api.v1.matches import match_out
 from app.services.game_service import GameService
 from app.services.storage_service import StorageService, StorageUnavailable
 from app.services.push_service import PushService
@@ -127,8 +129,18 @@ async def complete_clip_upload(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
                             detail=f"File too large: max {settings.MAX_CLIP_SIZE_MB}MB")
 
+    try:
+        size = await StorageService.publish_clip(clip.id)
+    except StorageUnavailable:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                            detail="Video storage unavailable, try again")
+    if size > settings.MAX_CLIP_SIZE_MB * 1024 * 1024:  # swapped between the check and the copy
+        await StorageService.delete_clip(clip.id)
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                            detail=f"File too large: max {settings.MAX_CLIP_SIZE_MB}MB")
+
     clip.file_size_bytes = size
-    clip.video_url = await StorageService.get_clip_url(clip.id)
+    clip.video_url = StorageService.clip_key(clip.id)  # signed or public URL is built per response
     clip.upload_complete = True
 
     match = await GameService.submit_clip(
@@ -148,17 +160,12 @@ async def complete_clip_upload(
         if opponent:
             await PushService.notify_your_turn(opponent.expo_push_token, current_user.username, match.id)
 
-    return await _match_with_names(db, match)
+    return await match_out(db, match)
 
 
-async def _match_with_names(db: AsyncSession, match: Match) -> MatchResponse:
-    resp = MatchResponse.model_validate(match)
-    p1 = await db.get(User, match.player1_id)
-    p2 = await db.get(User, match.player2_id) if match.player2_id else None
-    if p1:
-        resp.player1_username = p1.username
-    if p2:
-        resp.player2_username = p2.username
+def clip_out(clip: Clip) -> ClipResponse:
+    resp = ClipResponse.model_validate(clip)
+    resp.video_url = StorageService.playback_url(clip.id)
     return resp
 
 
@@ -174,12 +181,24 @@ async def get_match_clips(
     if current_user.id not in [match.player1_id, match.player2_id]:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not a player in this match")
 
+    blocked = await db.execute(select(Block).where(
+        (Block.blocker_id == current_user.id) | (Block.blocked_id == current_user.id)))
+    hidden = {b.blocked_id if b.blocker_id == current_user.id else b.blocker_id
+              for b in blocked.scalars().all()}
     result = await db.execute(
-        select(Clip).where(and_(Clip.match_id == match_id, Clip.upload_complete.is_(True)))
-        .order_by(Clip.uploaded_at.asc())
+        select(Clip).where(and_(
+            Clip.match_id == match_id, Clip.upload_complete.is_(True), Clip.removed_at.is_(None),
+        )).order_by(Clip.uploaded_at.asc())
     )
-    clips = result.scalars().all()
+    clips = [clip_out(c) for c in result.scalars().all() if c.user_id not in hidden]
     return ClipListResponse(clips=clips, total=len(clips))
+
+
+async def _own_clip(db: AsyncSession, clip_id: str, user_id: str) -> Clip:
+    clip = await db.get(Clip, clip_id)
+    if not clip or clip.user_id != user_id or not clip.upload_complete or clip.removed_at:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Clip not found")
+    return clip
 
 
 @router.post("/{clip_id}/highlight", response_model=ClipResponse)
@@ -189,13 +208,11 @@ async def pin_highlight(
     db: AsyncSession = Depends(get_db),
 ):
     """Pin one of your clips to your profile highlights."""
-    clip = await db.get(Clip, clip_id)
-    if not clip or clip.user_id != current_user.id:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Clip not found")
+    clip = await _own_clip(db, clip_id, current_user.id)
     clip.is_highlight = True
     await db.commit()
     await db.refresh(clip)
-    return clip
+    return clip_out(clip)
 
 
 @router.delete("/{clip_id}/highlight", response_model=ClipResponse)
@@ -204,10 +221,8 @@ async def unpin_highlight(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    clip = await db.get(Clip, clip_id)
-    if not clip or clip.user_id != current_user.id:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Clip not found")
+    clip = await _own_clip(db, clip_id, current_user.id)
     clip.is_highlight = False
     await db.commit()
     await db.refresh(clip)
-    return clip
+    return clip_out(clip)

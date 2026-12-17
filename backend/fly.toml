@@ -1,15 +1,31 @@
-# Fly.io config — deploy from backend/: `fly launch` then `fly deploy`
-app = "sk8-api"
+# Fly.io config. Run from backend/ and follow docs/DEPLOY.md.
+app = "sk8-api"          # must be unique across Fly; change it if taken
 primary_region = "nrt"   # Tokyo
 
 [build]
 
+[env]
+  ENVIRONMENT = "production"
+  DEBUG = "False"
+  S3_BUCKET_NAME = "sk8-clips"
+  S3_REGION = "auto"
+
+[deploy]
+  release_command = "python -m alembic upgrade head"   # migrate once, before new machines start
+
 [http_service]
   internal_port = 8080
   force_https = true
-  auto_stop_machines = false   # keep-alive: the sweep loop needs to run
+  auto_stop_machines = "off"   # the timeout sweep has to keep running
   auto_start_machines = true
   min_machines_running = 1
+
+  [[http_service.checks]]
+    grace_period = "15s"
+    interval = "30s"
+    timeout = "5s"
+    method = "GET"
+    path = "/api/v1/health"
 
 [[vm]]
   size = "shared-cpu-1x"
