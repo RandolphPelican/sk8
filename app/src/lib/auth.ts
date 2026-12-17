@@ -11,10 +11,11 @@ type Auth = {
   start: () => Promise<void>;
   signIn: (path: 'login' | 'register', body: object) => Promise<void>;
   refresh: () => Promise<void>;
-  signOut: () => Promise<void>;
+  /** `leaving`: the player chose to log out, so this phone stops getting their notifications. */
+  signOut: (leaving?: boolean) => Promise<void>;
 };
 
-function useToken(token: string | null) {
+function applyToken(token: string | null) {
   if (token) api.defaults.headers.common.Authorization = `Bearer ${token}`;
   else delete api.defaults.headers.common.Authorization;
 }
@@ -27,7 +28,7 @@ export const useAuth = create<Auth>((set, get) => ({
     api.get<Config>('/config').then((r) => set({ config: r.data })).catch(() => {});
     const token = await secure.get(TOKEN).catch(() => null);
     if (token) {
-      useToken(token);
+      applyToken(token);
       try {
         await get().refresh();
       } catch {
@@ -39,15 +40,16 @@ export const useAuth = create<Auth>((set, get) => ({
   signIn: async (path, body) => {
     const { data } = await api.post<{ access_token: string }>(`/auth/${path}`, body);
     await secure.set(TOKEN, data.access_token);
-    useToken(data.access_token);
+    applyToken(data.access_token);
     await get().refresh();
   },
   refresh: async () => {
     const { data } = await api.get<User>('/auth/me');
     set({ user: data });
   },
-  signOut: async () => {
-    useToken(null);
+  signOut: async (leaving = false) => {
+    if (leaving) await api.delete('/users/push-token').catch(() => {});
+    applyToken(null);
     await secure.remove(TOKEN);
     set({ user: null });
   },

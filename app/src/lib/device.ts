@@ -1,5 +1,5 @@
-// Everything that needs the phone itself. The browser test harness swaps this
-// file for e2e/device.ts; the app never ships the swap.
+// Everything that needs the phone itself lives here, so a test harness can
+// replace this one file and run the rest of the app in a browser.
 import { Alert } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { File, Paths } from 'expo-file-system';

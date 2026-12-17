@@ -68,7 +68,6 @@ export const en = {
   iBailedSet: 'Bailed, your turn to set',
   iBailedAttempt: 'Bailed, give me the letter',
   trickName: 'Name the trick (optional)',
-  sending: 'Sending…',
   sendFailed: 'Could not send. Your take is saved: try again before the clock runs out.',
   recordFailed: 'The camera stopped before saving. Try again.',
   stats: 'W {wins} · L {losses} · streak {streak}',
@@ -97,6 +96,9 @@ export const en = {
   errLogin: 'Wrong username or password.',
   errMany: 'Too many attempts. Wait 15 minutes.',
   errGeneric: 'Something went wrong.',
+  errBanned: 'This account is suspended.',
+  errGameGone: 'Someone else took that game.',
+  errStorage: 'Video storage is not answering. Try again in a minute.',
   errForm: 'Check the fields: usernames are 3–20 letters or numbers, passwords 8+.',
 };
 
@@ -170,7 +172,6 @@ export const ja: Record<Key, string> = {
   iBailedSet: '失敗：相手がお題を出す',
   iBailedAttempt: '失敗：文字をもらう',
   trickName: 'トリック名（任意）',
-  sending: '送信中…',
   sendFailed: '送信できませんでした。映像は保存されています。時間内にもう一度。',
   recordFailed: '保存前にカメラが停止しました。もう一度。',
   stats: '{wins}勝 · {losses}敗 · {streak}連勝',
@@ -199,5 +200,8 @@ export const ja: Record<Key, string> = {
   errLogin: 'ユーザー名かパスワードが違います。',
   errMany: '試行回数が多すぎます。15分お待ちください。',
   errGeneric: 'エラーが発生しました。',
+  errBanned: 'このアカウントは停止されています。',
+  errGameGone: '他の人が先に参加しました。',
+  errStorage: '動画の保存先が応答しません。少し待ってからもう一度。',
   errForm: '入力を確認してください：ユーザー名は3〜20文字、パスワードは8文字以上。',
 };

@@ -11,6 +11,8 @@ import { clock, sides, turnOf, word, type Clip, type Match } from '../../lib/gam
 import { t } from '../../lib/i18n';
 import { usePoll } from '../../lib/usePoll';
 
+const CLIP_LINKS_FRESH_FOR = 60 * 60 * 1000;
+
 function Letters({ name, letters, target, onPress }: { name: string; letters: number; target: number; onPress?: () => void }) {
   return (
     <View style={{ flex: 1, alignItems: 'center', gap: 4 }}>
@@ -33,6 +35,7 @@ export default function MatchScreen() {
   const [now, setNow] = useState(Date.now());
   const [error, setError] = useState('');
   const seen = useRef('');
+  const fetchedAt = useRef(0);
 
   const load = async () => {
     try {
@@ -40,10 +43,12 @@ export default function MatchScreen() {
       setMatch(data);
       setDeadline(data.turn_seconds_left === null ? null : Date.now() + data.turn_seconds_left * 1000);
       const version = `${data.last_activity}|${data.status}`;
-      if (version !== seen.current) {
+      // video links expire after a few hours; an async game can sit open longer
+      if (version !== seen.current || Date.now() - fetchedAt.current > CLIP_LINKS_FRESH_FOR) {
         const feed = await api.get<{ clips: Clip[] }>(`/clips/match/${id}`);
         setClips(feed.data.clips);
         seen.current = version;
+        fetchedAt.current = Date.now();
       }
       setError('');
     } catch (e) {

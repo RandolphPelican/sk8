@@ -2,6 +2,7 @@
 import { Platform } from 'react-native';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { api } from './api';
+import { language } from './i18n';
 
 const supported = Platform.OS === 'android' && Constants.executionEnvironment !== ExecutionEnvironment.StoreClient;
 
@@ -25,7 +26,7 @@ export async function setUpPush(openMatch: (id: string) => void): Promise<() => 
     const projectId = Constants.expoConfig?.extra?.eas?.projectId;
     if (granted && projectId) {
       const token = await Notifications.getExpoPushTokenAsync({ projectId });
-      await api.post('/users/push-token', { expo_push_token: token.data });
+      await api.post('/users/push-token', { expo_push_token: token.data, language });
     }
   } catch (error) {
     console.warn('push setup failed', error);

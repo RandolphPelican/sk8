@@ -35,9 +35,9 @@ export default function Login() {
     <Screen>
       <Title>SK8</Title>
       <Body dim>{t('tagline')}</Body>
-      <Field placeholder={t('username')} value={username} onChangeText={setUsername} autoCorrect={false} maxLength={20} />
-      {creating && <Field placeholder={t('email')} value={email} onChangeText={setEmail} keyboardType="email-address" />}
-      <Field placeholder={t('password')} value={password} onChangeText={setPassword} secureTextEntry />
+      <Field placeholder={t('username')} value={username} onChangeText={setUsername} autoCorrect={false} maxLength={20} autoComplete={creating ? 'username-new' : 'username'} />
+      {creating && <Field placeholder={t('email')} value={email} onChangeText={setEmail} keyboardType="email-address" autoComplete="email" />}
+      <Field placeholder={t('password')} value={password} onChangeText={setPassword} secureTextEntry autoComplete={creating ? 'new-password' : 'current-password'} />
       {creating && (
         <>
           <Choice options={[['regular', t('regular')], ['goofy', t('goofy')]]} value={stance} onChange={setStance} />

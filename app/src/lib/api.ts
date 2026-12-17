@@ -38,6 +38,10 @@ const KNOWN: [string, Key][] = [
   ['Incorrect username', 'errLogin'],
   ['Wrong password', 'errLogin'],
   ['Too many attempts', 'errMany'],
+  ['Inactive user', 'errBanned'],
+  ['Open game not found', 'errGameGone'],
+  ['Video storage unavailable', 'errStorage'],
+  ['Could not delete your videos', 'errStorage'],
 ];
 
 export function detailOf(error: unknown): string {

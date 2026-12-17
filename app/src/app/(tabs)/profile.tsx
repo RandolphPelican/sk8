@@ -98,12 +98,12 @@ export default function Profile() {
         <Button small kind="plain" title={t('terms')} onPress={() => Linking.openURL(`${API_URL}/terms`)} />
         <Button small kind="plain" title={t('privacy')} onPress={() => Linking.openURL(`${API_URL}/privacy`)} />
       </View>
-      <Button kind="plain" title={t('logout')} onPress={signOut} />
+      <Button kind="plain" title={t('logout')} onPress={() => signOut(true)} />
       <Button small kind="danger" title={t('deleteAccount')} onPress={() => setDeleting(!deleting)} />
       {deleting && (
         <Card>
           <Body>{t('deleteAsk')}</Body>
-          <Field placeholder={t('password')} value={password} onChangeText={setPassword} secureTextEntry />
+          <Field placeholder={t('password')} value={password} onChangeText={setPassword} secureTextEntry autoComplete="current-password" />
           <Button kind="danger" title={t('deleteConfirm')} disabled={!password} onPress={deleteAccount} />
         </Card>
       )}

@@ -11,7 +11,7 @@ import { Video } from '../../components/Video';
 import { api, detailOf, messageFor } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { keepTake, takeSize, uploadTake } from '../../lib/device';
-import { clock, turnOf, type Match } from '../../lib/game';
+import { clock, turnOf, type Clip, type Match } from '../../lib/game';
 import { t } from '../../lib/i18n';
 import { dropTake, loadTake, saveTake, type Take } from '../../lib/take';
 
@@ -42,6 +42,8 @@ export default function Camera() {
   const [turnEnds, setTurnEnds] = useState(0);
   const [now, setNow] = useState(Date.now());
   const upload = useRef<Promise<string> | null>(null);
+  const clipId = useRef<string | null>(null); // the server's id for this take, once it has one
+  const declared = useRef(false); // a declaration was sent, whether or not its answer arrived
 
   const leave = () => (router.canGoBack() ? router.back() : router.replace(`/match/${id}`));
 
@@ -53,6 +55,7 @@ export default function Camera() {
         duration_seconds: recorded.seconds,
         file_size_bytes: takeSize(recorded.uri),
       });
+      clipId.current = data.clip_id;
       await uploadTake(recorded.uri, data.upload_url);
       return data.clip_id;
     })();
@@ -151,24 +154,36 @@ export default function Camera() {
     return () => clearInterval(timer);
   }, [phase]);
 
+  /** On a bad connection a declaration can go through while its answer gets lost.
+   * Sending the same take again would then count it twice, so look first. */
+  const wentThrough = async () => {
+    if (!declared.current || !clipId.current) return false;
+    const { data } = await api.get<{ clips: Clip[] }>(`/clips/match/${id}`);
+    return data.clips.some((clip) => clip.id === clipId.current);
+  };
+
   const declare = async (landed: boolean) => {
     if (!take) return;
     setError('');
     try {
-      const clipId = await (upload.current ?? send(take));
-      await api.post(`/clips/upload/complete/${clipId}`, { landed, trick_name: trickName.trim() || null });
-      await dropTake(take);
-      leave();
+      if (!(await wentThrough())) {
+        const sent = await (upload.current ?? send(take));
+        declared.current = true;
+        await api.post(`/clips/upload/complete/${sent}`, { landed, trick_name: trickName.trim() || null });
+      }
     } catch (e) {
-      upload.current = null; // next try uploads again
-      if (FINAL.some((start) => detailOf(e).startsWith(start))) {
+      upload.current = null; // the next try uploads again
+      if (!(await wentThrough().catch(() => false))) {
+        if (!FINAL.some((start) => detailOf(e).startsWith(start))) {
+          return setError(`${t('sendFailed')} (${messageFor(e)})`);
+        }
         await dropTake(take);
         setError(messageFor(e));
-        setPhase('over');
-      } else {
-        setError(`${t('sendFailed')} (${messageFor(e)})`);
+        return setPhase('over');
       }
     }
+    await dropTake(take);
+    leave();
   };
 
   const secondsLeft = (turnEnds - now) / 1000;
