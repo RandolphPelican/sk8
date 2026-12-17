@@ -1,0 +1,49 @@
+{
+  "expo": {
+    "name": "SK8",
+    "slug": "sk8",
+    "scheme": "sk8",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#111111",
+    "android": {
+      "package": "com.randolphpelican.sk8",
+      "adaptiveIcon": {
+        "backgroundColor": "#D7FF2F",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ]
+    },
+    "plugins": [
+      "expo-router",
+      "expo-localization",
+      "expo-secure-store",
+      "expo-video",
+      "expo-notifications",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "SK8 uses the camera to film your one-take attempts.",
+          "microphonePermission": "SK8 records sound with your clips.",
+          "recordAudioAndroid": true,
+          "barcodeScannerEnabled": false
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "SK8 records sound with your clips.",
+          "enableBackgroundPlayback": false,
+          "enableBackgroundRecording": false
+        }
+      ]
+    ]
+  }
+}
