@@ -1,5 +1,5 @@
 # Fly.io config. Run from backend/ and follow docs/DEPLOY.md.
-app = "sk8-api"          # must be unique across Fly; change it if taken
+app = "sk8-pelican-api"   # unique across Fly; if changed, see docs/DEPLOY.md
 primary_region = "nrt"   # Tokyo
 
 [build]
