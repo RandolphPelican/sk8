@@ -131,7 +131,9 @@ async def test_highlights(client):
     resp = await client.post(f"/api/v1/clips/{clip_id}/highlight", headers=setter)
     assert resp.json()["is_highlight"] is True
 
-    resp = await client.get("/api/v1/users/set9/highlights", headers=setter)
+    # the setter is picked by coin flip, so ask who it was
+    username = (await client.get("/api/v1/auth/me", headers=setter)).json()["username"]
+    resp = await client.get(f"/api/v1/users/{username}/highlights", headers=setter)
     assert resp.json()["total"] == 1
 
 

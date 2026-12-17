@@ -1,7 +1,15 @@
+"""Tests run on in-memory SQLite by default.
+
+Set TEST_DATABASE_URL to run them against a real database that has already had
+`alembic upgrade head` applied (CI does this with Postgres). The tables are
+emptied after every test, so never point it at data you care about.
+"""
+import os
+
 import pytest_asyncio
 from httpx import AsyncClient, ASGITransport
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker
-from sqlalchemy.pool import StaticPool
+from sqlalchemy.pool import NullPool, StaticPool
 
 from app.main import app
 from app.core.database import Base
@@ -9,14 +17,17 @@ from app.api.deps import get_db as deps_get_db
 from app.core.database import get_db as core_get_db
 from app.models import user, match, clip, queue, moderation  # noqa: F401 — register tables
 
-TEST_DATABASE_URL = "sqlite+aiosqlite:///:memory:"
+TEST_DATABASE_URL = os.getenv("TEST_DATABASE_URL")
 
-engine = create_async_engine(
-    TEST_DATABASE_URL,
-    echo=False,
-    poolclass=StaticPool,
-    connect_args={"check_same_thread": False},
-)
+if TEST_DATABASE_URL:
+    # each test has its own event loop, so connections can't be pooled
+    engine = create_async_engine(TEST_DATABASE_URL, poolclass=NullPool)
+else:
+    engine = create_async_engine(
+        "sqlite+aiosqlite:///:memory:",
+        poolclass=StaticPool,
+        connect_args={"check_same_thread": False},
+    )
 
 TestSessionLocal = async_sessionmaker(
     engine,
@@ -37,15 +48,21 @@ app.dependency_overrides[core_get_db] = override_get_db
 
 @pytest_asyncio.fixture
 async def client():
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+    if not TEST_DATABASE_URL:
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
     async with AsyncClient(
         transport=ASGITransport(app=app),
         base_url="http://test"
     ) as ac:
         yield ac
     async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.drop_all)
+        if TEST_DATABASE_URL:
+            # keep the migrated schema, just empty it (children before parents)
+            for table in reversed(Base.metadata.sorted_tables):
+                await conn.execute(table.delete())
+        else:
+            await conn.run_sync(Base.metadata.drop_all)
 
 
 async def register_user(client, username: str, stance: str = "regular") -> dict:
