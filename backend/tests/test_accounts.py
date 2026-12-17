@@ -132,6 +132,16 @@ async def test_turn_countdown_comes_from_the_server(client):
     assert 170 <= left <= 180
 
 
+async def test_trick_name_can_arrive_with_the_declaration(client):
+    mid, setter, other = await new_match(client)
+    clip = await upload(client, setter, mid)
+    resp = await client.post(f"/api/v1/clips/upload/complete/{clip}",
+                             json={"landed": True, "trick_name": "nollie heel"}, headers=setter)
+    assert resp.status_code == 200
+    listed = (await client.get(f"/api/v1/clips/match/{mid}", headers=other)).json()
+    assert listed["clips"][0]["trick_name"] == "nollie heel"
+
+
 def test_production_refuses_unsafe_settings():
     good = dict(ENVIRONMENT="production", DEBUG=False, SECRET_KEY="k" * 48, CONTACT_EMAIL="a@b.co")
     Settings(**good)

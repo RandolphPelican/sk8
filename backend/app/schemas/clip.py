@@ -21,6 +21,7 @@ class ClipUploadResponse(BaseModel):
 class ClipComplete(BaseModel):
     """The honor declaration, sent when the upload finishes."""
     landed: bool
+    trick_name: Optional[str] = Field(None, max_length=200)
 
 
 class ClipResponse(BaseModel):

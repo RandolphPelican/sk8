@@ -142,6 +142,8 @@ async def complete_clip_upload(
     clip.file_size_bytes = size
     clip.video_url = StorageService.clip_key(clip.id)  # signed or public URL is built per response
     clip.upload_complete = True
+    if declaration.trick_name:
+        clip.trick_name = declaration.trick_name
 
     match = await GameService.submit_clip(
         db, match, current_user.id, clip, declared_landed=declaration.landed
