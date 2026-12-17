@@ -1,15 +1,16 @@
-from pydantic import BaseModel, Field
 from datetime import datetime
-from typing import Optional
+from typing import Literal, Optional
+
+from pydantic import BaseModel, ConfigDict, Field
+
 from app.models.match import MatchModeEnum, MatchStatusEnum
+
+GameLength = Literal[3, 5]  # 3 = SK8, 5 = SKATE
 
 
 class QueueJoin(BaseModel):
     """Join the live matchmaking queue"""
-    target_letters: int = Field(5, description="3 = SK8, 5 = SKATE")
-
-    def validated(self) -> int:
-        return 3 if self.target_letters == 3 else 5
+    target_letters: GameLength = Field(5, description="3 = SK8, 5 = SKATE")
 
 
 class QueueStatus(BaseModel):
@@ -20,10 +21,12 @@ class QueueStatus(BaseModel):
 
 class OpenGameCreate(BaseModel):
     """Leave an open game for anyone to pick up (async backstop)"""
-    target_letters: int = Field(5, description="3 = SK8, 5 = SKATE")
+    target_letters: GameLength = Field(5, description="3 = SK8, 5 = SKATE")
 
 
 class MatchResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: str
     player1_id: str
     player2_id: Optional[str] = None
@@ -43,9 +46,6 @@ class MatchResponse(BaseModel):
     last_activity: datetime
     turn_seconds_left: Optional[int] = None  # counted by the server, so phone clocks don't matter
 
-    class Config:
-        from_attributes = True
-
 
 class MatchListResponse(BaseModel):
     matches: list[MatchResponse]
@@ -59,9 +59,6 @@ class OpenGameResponse(BaseModel):
     player1_stance: str
     target_letters: int
     created_at: datetime
-
-    class Config:
-        from_attributes = True
 
 
 class OpenGameListResponse(BaseModel):

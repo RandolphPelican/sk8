@@ -7,6 +7,7 @@ from app.core import throttle
 from app.core.config import Settings
 from app.models.clip import Clip
 from app.models.user import User
+from app.services import push_service
 from app.services.storage_service import StorageService
 from tests.conftest import TestSessionLocal, register_user
 from tests.test_game_flow import make_match
@@ -153,3 +154,58 @@ def test_production_refuses_unsafe_settings():
 def test_host_database_urls_are_converted():
     url = Settings(DATABASE_URL="postgres://u:p@host:5432/db?sslmode=disable").DATABASE_URL
     assert url == "postgresql+asyncpg://u:p@host:5432/db?ssl=disable"
+
+
+async def test_push_token_follows_the_phone(client):
+    """Two accounts on one phone: notifications go to whoever signed in last,
+    and stop when they log out."""
+    a = await register_user(client, "phoneowner")
+    b = await register_user(client, "borrower")
+    token = "ExponentPushToken[same-phone]"
+    assert (await client.post("/api/v1/users/push-token", headers=a,
+                              json={"expo_push_token": token, "language": "ja"})).status_code == 204
+    await client.post("/api/v1/users/push-token", headers=b, json={"expo_push_token": token})
+    async with TestSessionLocal() as db:
+        users = {u.username: u for u in (await db.execute(select(User))).scalars()}
+    assert users["phoneowner"].expo_push_token is None
+    assert users["phoneowner"].language == "ja"
+    assert users["borrower"].expo_push_token == token
+
+    assert (await client.delete("/api/v1/users/push-token", headers=b)).status_code == 204
+    async with TestSessionLocal() as db:
+        assert (await db.scalar(select(User).where(User.username == "borrower"))).expo_push_token is None
+
+
+async def test_push_speaks_the_players_language(monkeypatch):
+    sent = []
+
+    async def capture(message):
+        sent.append(message)
+    monkeypatch.setattr(push_service, "_post", capture)
+    player = User(expo_push_token="ExponentPushToken[x]", language="ja")
+    push_service.PushService.your_turn(player, "tony", "match-1")
+    push_service.PushService.your_turn(User(expo_push_token=None), "tony", "match-1")  # no phone: nothing
+    await push_service.PushService.finish()
+    assert len(sent) == 1
+    assert sent[0]["body"] == "tonyがクリップを送りました。滑ろう。"
+    assert sent[0]["data"] == {"match_id": "match-1"}
+
+
+async def test_operator_can_delete_an_account_on_request(client):
+    await register_user(client, "forgetful")
+    async with TestSessionLocal() as db:
+        assert await admin.delete_account(db, "FORGETFUL") == "FORGETFUL deleted."
+        assert await admin.delete_account(db, "forgetful") == "No such user."
+    login = await client.post("/api/v1/auth/login", json={"username": "forgetful", "password": "password123"})
+    assert login.status_code == 401
+
+
+async def test_delete_page_shrugs_off_junk(client):
+    await register_user(client, "webuser2")
+    huge = await client.post("/delete-account", content=b"username=" + b"x" * 100_000,
+                             headers={"content-type": "application/x-www-form-urlencoded"})
+    assert huge.status_code == 200 and "Enter your username" in huge.text
+    wrong_type = await client.post("/delete-account", json={"username": "webuser2", "password": "password123"})
+    assert "Enter your username" in wrong_type.text
+    gone = await client.post("/delete-account", data={"username": "WebUser2", "password": "password123"})
+    assert "have been deleted" in gone.text

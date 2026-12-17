@@ -1,9 +1,11 @@
 from pydantic import field_validator, model_validator
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
 from typing import List
 
 
 class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", case_sensitive=True)
+
     # Database
     DATABASE_URL: str = "sqlite+aiosqlite:///./sk8.db"
 
@@ -61,10 +63,6 @@ class Settings(BaseSettings):
             if not self.CONTACT_EMAIL:
                 raise ValueError("Set CONTACT_EMAIL in production (the policy pages show it)")
         return self
-
-    class Config:
-        env_file = ".env"
-        case_sensitive = True
 
 
 settings = Settings()

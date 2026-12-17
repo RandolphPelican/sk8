@@ -16,8 +16,7 @@ from sqlalchemy.pool import NullPool, StaticPool
 from app.main import app
 from app.services.storage_service import StorageService
 from app.core.database import Base
-from app.api.deps import get_db as deps_get_db
-from app.core.database import get_db as core_get_db
+from app.api.deps import get_db
 from app.models import user, match, clip, queue, moderation  # noqa: F401 — register tables
 
 TEST_DATABASE_URL = os.getenv("TEST_DATABASE_URL")
@@ -45,8 +44,7 @@ async def override_get_db():
         yield session
 
 
-app.dependency_overrides[deps_get_db] = override_get_db
-app.dependency_overrides[core_get_db] = override_get_db
+app.dependency_overrides[get_db] = override_get_db
 
 
 @pytest.fixture(autouse=True)
@@ -56,7 +54,7 @@ def uploaded_video(monkeypatch):
     fake = AsyncMock(return_value=5_000_000)
     monkeypatch.setattr(StorageService, "get_uploaded_size", fake)
     monkeypatch.setattr(StorageService, "publish_clip", AsyncMock(side_effect=lambda clip_id: fake.return_value))
-    monkeypatch.setattr(StorageService, "generate_upload_url", AsyncMock(return_value="https://fake-storage/upload"))
+    monkeypatch.setattr(StorageService, "upload_url", lambda clip_id: f"https://fake-storage/uploads/{clip_id}.mp4")
     monkeypatch.setattr(StorageService, "delete_clip", AsyncMock(return_value=True))
     monkeypatch.setattr(StorageService, "playback_url", lambda clip_id: f"https://fake-storage/clips/{clip_id}.mp4")
     return fake

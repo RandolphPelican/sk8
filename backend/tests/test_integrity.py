@@ -12,7 +12,6 @@ from app.services.game_service import GameService
 from tests.conftest import TEST_DATABASE_URL, TestSessionLocal, register_user
 from tests.test_game_flow import make_match
 
-pytestmark = pytest.mark.asyncio
 needs_postgres = pytest.mark.skipif(not TEST_DATABASE_URL, reason="needs real row locks")
 
 

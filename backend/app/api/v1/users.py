@@ -1,42 +1,48 @@
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import and_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, and_
 
 from app.api.deps import get_db, get_current_user
-from app.models.user import User
-from app.models.clip import Clip
-from app.models.moderation import Block
-from app.schemas.user import PublicProfile, PushTokenUpdate, UserResponse
-from app.schemas.clip import ClipListResponse
 from app.api.v1.clips import clip_out
+from app.models.clip import Clip
+from app.models.user import User
+from app.schemas.clip import ClipListResponse
+from app.schemas.user import PublicProfile, PushTokenUpdate
+from app.services.blocks import blocked_either_way
 
 router = APIRouter()
 
 
-@router.post("/push-token", response_model=UserResponse)
+@router.post("/push-token", status_code=status.HTTP_204_NO_CONTENT)
 async def register_push_token(
     payload: PushTokenUpdate,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Register this device's Expo push token."""
+    """This phone now gets this account's notifications, and no other account's."""
+    await db.execute(update(User).where(and_(
+        User.expo_push_token == payload.expo_push_token, User.id != current_user.id,
+    )).values(expo_push_token=None))
     current_user.expo_push_token = payload.expo_push_token
+    current_user.language = payload.language
     await db.commit()
-    await db.refresh(current_user)
-    return current_user
+
+
+@router.delete("/push-token", status_code=status.HTTP_204_NO_CONTENT)
+async def forget_push_token(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Logging out: stop sending this account's notifications to the phone."""
+    current_user.expo_push_token = None
+    await db.commit()
 
 
 async def _visible_user(db: AsyncSession, username: str, viewer_id: str) -> User:
-    result = await db.execute(select(User).where(User.username == username))
-    user = result.scalar_one_or_none()
-    if user and user.is_active:
-        blocked = await db.execute(select(Block).where(
-            ((Block.blocker_id == viewer_id) & (Block.blocked_id == user.id)) |
-            ((Block.blocker_id == user.id) & (Block.blocked_id == viewer_id))
-        ))
-        if not blocked.scalars().first():  # blocked either way -> invisible
-            return user
-    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    user = await db.scalar(select(User).where(User.username == username))
+    if not user or not user.is_active or await blocked_either_way(db, viewer_id, user.id):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    return user
 
 
 @router.get("/{username}", response_model=PublicProfile)

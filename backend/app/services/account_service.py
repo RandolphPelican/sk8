@@ -73,8 +73,7 @@ class AccountService:
         user.username = f"deleted_{user_id.replace('-', '')[:12]}"
         user.email = f"{user_id}@deleted.invalid"
         user.hashed_password = ""
-        user.display_name = user.bio = user.avatar_url = user.expo_push_token = None
-        user.last_active = None
+        user.expo_push_token = user.language = None
         user.is_active = False
         user.deleted_at = utcnow()
         await db.commit()

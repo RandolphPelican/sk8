@@ -11,11 +11,11 @@ from app.schemas.clip import (
     ClipUploadRequest, ClipUploadResponse, ClipComplete,
     ClipResponse, ClipListResponse,
 )
-from app.models.moderation import Block
 from app.schemas.match import MatchResponse
 from app.api.v1.matches import match_out
+from app.services.blocks import hidden_from
 from app.services.game_service import GameService
-from app.services.storage_service import StorageService, StorageUnavailable
+from app.services.storage_service import UPLOAD_LINK_SECONDS, StorageService, StorageUnavailable
 from app.services.push_service import PushService
 
 router = APIRouter()
@@ -71,7 +71,6 @@ async def init_clip_upload(
             clip_type=(ClipTypeEnum.TRICK_SET if match.current_set_clip_id is None
                        else ClipTypeEnum.TRICK_MATCH),
             recorded_at=utcnow(),
-            video_url="",
         )
         db.add(clip)
     clip.duration_seconds = upload_request.duration_seconds
@@ -80,10 +79,11 @@ async def init_clip_upload(
     await db.commit()
     await db.refresh(clip)
 
-    upload_url = await StorageService.generate_upload_url(
-        clip_id=clip.id, file_size=upload_request.file_size_bytes
+    return ClipUploadResponse(
+        clip_id=clip.id,
+        upload_url=StorageService.upload_url(clip.id),
+        expires_in=UPLOAD_LINK_SECONDS,
     )
-    return ClipUploadResponse(clip_id=clip.id, upload_url=upload_url, expires_in=300)
 
 
 @router.post("/upload/complete/{clip_id}", response_model=MatchResponse)
@@ -140,8 +140,8 @@ async def complete_clip_upload(
                             detail=f"File too large: max {settings.MAX_CLIP_SIZE_MB}MB")
 
     clip.file_size_bytes = size
-    clip.video_url = StorageService.clip_key(clip.id)  # signed or public URL is built per response
     clip.upload_complete = True
+    clip.uploaded_at = utcnow()
     if declaration.trick_name:
         clip.trick_name = declaration.trick_name
 
@@ -149,18 +149,11 @@ async def complete_clip_upload(
         db, match, current_user.id, clip, declared_landed=declaration.landed
     )
 
-    # Notify whoever's up (or the winner if that ended it)
-    if match.status == MatchStatusEnum.COMPLETED and match.winner_id:
-        winner = await db.get(User, match.winner_id)
-        loser = await db.get(User, GameService.other_player(match, match.winner_id))
-        if winner:
-            await PushService.notify_match_over(winner.expo_push_token, won=True, match_id=match.id)
-        if loser:
-            await PushService.notify_match_over(loser.expo_push_token, won=False, match_id=match.id)
+    # Tell whoever is up, or both players if that ended it
+    if match.status == MatchStatusEnum.COMPLETED:
+        await GameService.notify_result(db, match)
     elif match.current_turn_user_id and match.current_turn_user_id != current_user.id:
-        opponent = await db.get(User, match.current_turn_user_id)
-        if opponent:
-            await PushService.notify_your_turn(opponent.expo_push_token, current_user.username, match.id)
+        PushService.your_turn(await db.get(User, match.current_turn_user_id), current_user.username, match.id)
 
     return await match_out(db, match)
 
@@ -183,10 +176,7 @@ async def get_match_clips(
     if current_user.id not in [match.player1_id, match.player2_id]:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not a player in this match")
 
-    blocked = await db.execute(select(Block).where(
-        (Block.blocker_id == current_user.id) | (Block.blocked_id == current_user.id)))
-    hidden = {b.blocked_id if b.blocker_id == current_user.id else b.blocker_id
-              for b in blocked.scalars().all()}
+    hidden = await hidden_from(db, current_user.id)
     result = await db.execute(
         select(Clip).where(and_(
             Clip.match_id == match_id, Clip.upload_complete.is_(True), Clip.removed_at.is_(None),

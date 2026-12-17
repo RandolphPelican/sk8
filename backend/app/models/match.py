@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, Integer, Enum, ForeignKey, JSON
+from sqlalchemy import Column, String, Integer, Enum, ForeignKey
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from app.core.database import Base
@@ -47,9 +47,6 @@ class Match(Base):
     started_at = Column(UTCDateTime)
     completed_at = Column(UTCDateTime)
     last_activity = Column(UTCDateTime, server_default=func.now(), onupdate=func.now(), nullable=False)
-
-    # Extra data
-    extra_data = Column(JSON)
 
     # Relationships
     player1 = relationship("User", foreign_keys=[player1_id], back_populates="matches_as_p1")

@@ -4,17 +4,17 @@ DRAFT TEXT written to match what the code does. Not legal advice. Have the
 Japanese read by a native speaker before launch.
 """
 from html import escape
+from urllib.parse import parse_qs
 
-from fastapi import APIRouter, Depends, Form, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_db
+from app.api.v1.auth import find_by_username
 from app.core import throttle
 from app.core.config import settings
 from app.core.security import verify_password
-from app.models.user import User
 from app.services.account_service import AccountService
 from app.services.storage_service import StorageUnavailable
 
@@ -121,16 +121,35 @@ async def delete_account_page():
     return delete_form()
 
 
+async def read_form(request: Request, limit: int = 2048) -> dict[str, str]:
+    """The two fields of the form above. Parsed here, with a size cap, rather than
+    through a multipart library: this page is public and that is all it needs."""
+    if request.headers.get("content-type", "").split(";")[0].strip() != "application/x-www-form-urlencoded":
+        return {}
+    body = b""
+    async for chunk in request.stream():
+        body += chunk
+        if len(body) > limit:
+            return {}
+    try:
+        fields = parse_qs(body.decode("utf-8", errors="replace"), max_num_fields=5)
+    except ValueError:  # more fields than the form has
+        return {}
+    return {name: values[0] for name, values in fields.items()}
+
+
 @router.post("/delete-account", response_class=HTMLResponse)
-async def delete_account_submit(
-    request: Request,
-    username: str = Form(...),
-    password: str = Form(...),
-    db: AsyncSession = Depends(get_db),
-):
-    throttle.check(request, username)
-    user = (await db.execute(select(User).where(User.username == username))).scalar_one_or_none()
-    if not user or user.deleted_at or not verify_password(password, user.hashed_password):
+async def delete_account_submit(request: Request, db: AsyncSession = Depends(get_db)):
+    form = await read_form(request)
+    username, password = form.get("username", ""), form.get("password", "")
+    if not username or not password:
+        return delete_form("Enter your username and password.")
+    try:
+        throttle.check(request, username)
+    except HTTPException:
+        return delete_form("Too many attempts. Wait 15 minutes.")
+    user = await find_by_username(db, username)
+    if not user or not verify_password(password, user.hashed_password):
         throttle.failed(request, username)
         return delete_form("Wrong username or password.")
     try:

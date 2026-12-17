@@ -1,55 +1,40 @@
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
-from datetime import timedelta
 
 from app.api.deps import get_db, get_current_user
-from app.core.security import create_access_token, verify_password, get_password_hash
-from app.core.config import settings
 from app.core import throttle
 from app.core.clock import utcnow
+from app.core.config import settings
+from app.core.security import create_access_token, get_password_hash, verify_password
 from app.models.user import User
-from app.schemas.user import UserCreate, UserLogin, UserResponse, Token, AccountDelete
+from app.schemas.user import AccountDelete, Token, UserCreate, UserLogin, UserResponse
 from app.services.account_service import AccountService
 from app.services.storage_service import StorageUnavailable
 
 router = APIRouter()
 
 
+async def find_by_username(db: AsyncSession, username: str) -> User | None:
+    """Usernames match whatever the capitals: "Tony" logs in as "tony"."""
+    result = await db.execute(select(User).where(func.lower(User.username) == username.lower()))
+    return result.scalar_one_or_none()
+
+
 @router.post("/register", response_model=Token, status_code=status.HTTP_201_CREATED)
-async def register(
-    user_data: UserCreate,
-    db: AsyncSession = Depends(get_db)
-):
-    """Register a new user"""
+async def register(user_data: UserCreate, db: AsyncSession = Depends(get_db)):
     if not user_data.accept_terms:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"You must be {settings.MIN_AGE} or older and accept the Terms of Use",
         )
+    if await find_by_username(db, user_data.username):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Username already registered")
+    if await db.scalar(select(User.id).where(User.email == user_data.email)):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Email already registered")
 
-    # Check if username exists
-    result = await db.execute(
-        select(User).where(User.username == user_data.username)
-    )
-    if result.scalar_one_or_none():
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Username already registered"
-        )
-    
-    # Check if email exists
-    result = await db.execute(
-        select(User).where(User.email == user_data.email)
-    )
-    if result.scalar_one_or_none():
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Email already registered"
-        )
-    
-    # Create new user
-    new_user = User(
+    user = User(
         username=user_data.username,
         email=user_data.email,
         hashed_password=get_password_hash(user_data.password),
@@ -57,65 +42,32 @@ async def register(
         terms_version=settings.TERMS_VERSION,
         terms_accepted_at=utcnow(),
     )
-    
-    db.add(new_user)
-    await db.commit()
-    await db.refresh(new_user)
-    
-    # Create access token
-    access_token_expires = timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
-    access_token = create_access_token(
-        subject=new_user.id,
-        expires_delta=access_token_expires
-    )
-    
-    return Token(access_token=access_token)
+    db.add(user)
+    try:
+        await db.commit()
+    except IntegrityError:  # someone took the name or email a moment ago
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Username already registered")
+    return Token(access_token=create_access_token(user.id))
 
 
 @router.post("/login", response_model=Token)
-async def login(
-    login_data: UserLogin,
-    request: Request,
-    db: AsyncSession = Depends(get_db)
-):
-    """Login with username and password"""
+async def login(login_data: UserLogin, request: Request, db: AsyncSession = Depends(get_db)):
     throttle.check(request, login_data.username)
-
-    # Get user by username
-    result = await db.execute(
-        select(User).where(User.username == login_data.username)
-    )
-    user = result.scalar_one_or_none()
-    
-    if not user or user.deleted_at or not verify_password(login_data.password, user.hashed_password):
+    user = await find_by_username(db, login_data.username)
+    if not user or not verify_password(login_data.password, user.hashed_password):
         throttle.failed(request, login_data.username)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect username or password",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    
     if not user.is_active:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Inactive user"
-        )
-    
-    # Create access token
-    access_token_expires = timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
-    access_token = create_access_token(
-        subject=user.id,
-        expires_delta=access_token_expires
-    )
-    
-    return Token(access_token=access_token)
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Inactive user")
+    return Token(access_token=create_access_token(user.id))
 
 
 @router.get("/me", response_model=UserResponse)
-async def get_me(
-    current_user: User = Depends(get_current_user)
-):
-    """Get current user info"""
+async def get_me(current_user: User = Depends(get_current_user)):
     return current_user
 
 

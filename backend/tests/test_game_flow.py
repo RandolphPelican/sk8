@@ -1,9 +1,5 @@
 """Full honor-system game flow: sets, attempts, letters, winning."""
-import pytest
 from tests.conftest import register_user
-
-pytestmark = pytest.mark.asyncio
-
 
 
 async def make_match(client, name_a, name_b, target_letters=3):
@@ -155,8 +151,7 @@ async def test_report_and_block(client):
 
 
 async def test_config_endpoint(client):
-    a = await register_user(client, "confuser")
-    resp = await client.get("/api/v1/config")
+    resp = await client.get("/api/v1/config")  # no login needed
     data = resp.json()
     assert data["camera_setup_seconds"] == 10
     assert data["camera_record_seconds"] == 15

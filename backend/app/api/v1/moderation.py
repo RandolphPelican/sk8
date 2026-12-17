@@ -84,7 +84,7 @@ async def list_blocks(
         .order_by(Block.created_at.desc())
     )
     blocks = [
-        BlockResponse(blocked_id=b.blocked_id, blocked_username=u.username, created_at=b.created_at)
-        for b, u in result.all()
+        BlockResponse(blocked_id=block.blocked_id, blocked_username=user.username, created_at=block.created_at)
+        for block, user in result.all()
     ]
     return BlockListResponse(blocks=blocks, total=len(blocks))

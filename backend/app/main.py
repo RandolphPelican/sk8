@@ -56,17 +56,18 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="SK8 API",
-    description="The realest SKATE game. One take. No edits. Pure skill.",
-    version="2.0.0",
+    description="One take. No edits. No excuses.",
     docs_url="/api/docs" if settings.DEBUG else None,
-    redoc_url="/api/redoc" if settings.DEBUG else None,
+    redoc_url=None,
+    openapi_url="/api/openapi.json" if settings.DEBUG else None,
     lifespan=lifespan,
 )
 
+# Only a browser build of the app needs this; the phone app ignores CORS.
+# Logins use a bearer token, never cookies, so no credentials are allowed.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.ALLOWED_ORIGINS,
-    allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -74,13 +75,7 @@ app.add_middleware(
 
 @app.get("/")
 async def root():
-    return {
-        "app": "SK8",
-        "version": "2.0.0",
-        "status": "running",
-        "message": "One take. No edits. No excuses.",
-        "docs": "/api/docs" if settings.DEBUG else None,
-    }
+    return {"app": "SK8", "message": "One take. No edits. No excuses."}
 
 
 app.include_router(auth.router, prefix="/api/v1/auth", tags=["auth"])

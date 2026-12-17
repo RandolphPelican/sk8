@@ -1,8 +1,5 @@
 """Live queue matchmaking + open games."""
-import pytest
 from tests.conftest import register_user
-
-pytestmark = pytest.mark.asyncio
 
 
 async def test_queue_pairs_two_players(client):
@@ -85,3 +82,27 @@ async def test_open_game_create_and_join(client):
     c = await register_user(client, "toolate")
     resp = await client.post(f"/api/v1/matches/open/{game_id}/join", headers=c)
     assert resp.status_code == 404
+
+
+async def test_game_length_must_be_sk8_or_skate(client):
+    a = await register_user(client, "lengthy")
+    for path in ("/api/v1/matches/queue/join", "/api/v1/matches/open/create"):
+        resp = await client.post(path, json={"target_letters": 4}, headers=a)
+        assert resp.status_code == 422, path
+
+
+async def test_open_game_double_tap_makes_one_game(client):
+    a = await register_user(client, "doubletap")
+    first = await client.post("/api/v1/matches/open/create", json={"target_letters": 3}, headers=a)
+    again = await client.post("/api/v1/matches/open/create", json={"target_letters": 3}, headers=a)
+    assert first.json()["id"] == again.json()["id"]
+    other_length = await client.post("/api/v1/matches/open/create", json={"target_letters": 5}, headers=a)
+    assert other_length.json()["id"] != first.json()["id"]
+    mine = (await client.get("/api/v1/matches/active", headers=a)).json()
+    assert mine["total"] == 2
+
+
+async def test_list_sizes_are_capped(client):
+    a = await register_user(client, "greedy")
+    assert (await client.get("/api/v1/matches/open/list?limit=100000", headers=a)).status_code == 422
+    assert (await client.get("/api/v1/matches/history?offset=-1", headers=a)).status_code == 422

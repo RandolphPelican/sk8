@@ -82,10 +82,8 @@ class GameService:
     async def notify_result(db: AsyncSession, match: Match) -> None:
         winner = await db.get(User, match.winner_id)
         loser = await db.get(User, GameService.other_player(match, match.winner_id))
-        if winner:
-            await PushService.notify_match_over(winner.expo_push_token, True, match.id)
-        if loser:
-            await PushService.notify_match_over(loser.expo_push_token, False, match.id)
+        PushService.match_over(winner, True, match.id)
+        PushService.match_over(loser, False, match.id)
 
     @staticmethod
     def validate_turn(match: Match, user_id: str) -> None:

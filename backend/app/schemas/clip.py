@@ -1,6 +1,8 @@
-from pydantic import BaseModel, Field
 from datetime import datetime
 from typing import Optional
+
+from pydantic import BaseModel, ConfigDict, Field
+
 from app.models.clip import ClipTypeEnum
 
 
@@ -25,22 +27,19 @@ class ClipComplete(BaseModel):
 
 
 class ClipResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: str
     match_id: str
     user_id: str
     clip_type: ClipTypeEnum
     declared_landed: Optional[bool] = None
-    video_url: str
-    thumbnail_url: Optional[str] = None
+    video_url: str = ""  # a playback link, made fresh for each response
     duration_seconds: float
-    file_size_bytes: int
     trick_name: Optional[str] = None
     is_highlight: bool
     recorded_at: datetime
     uploaded_at: datetime
-
-    class Config:
-        from_attributes = True
 
 
 class ClipListResponse(BaseModel):
