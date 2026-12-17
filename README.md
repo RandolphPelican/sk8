@@ -21,6 +21,8 @@ The v1 spec is [DESIGN_V1.md](DESIGN_V1.md).
 - A clip can be submitted after the turn clock has run out.
 - Two players joining the queue at the same instant can deadlock.
 - Each server worker runs its own timeout sweep, so stats could be counted twice.
+- Models declare timezone-aware timestamps; migration `001` creates naive ones.
+  Settle this before the first deploy.
 - No account deletion or terms acceptance yet (Google Play needs both).
 - `SECRET_KEY` and `DEBUG` have unsafe defaults. Set both in production.
 
