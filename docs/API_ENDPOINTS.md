@@ -2,18 +2,22 @@
 
 Auth: `Authorization: Bearer <token>` on everything except register/login/config/health and the web pages.
 
+`target_letters` is always 3 (SK8) or 5 (SKATE); anything else is refused with 422.
+`GET /api/v1/health` answers 503 when the database is unreachable.
+
 ## Auth
 | Method | Path | What |
 |---|---|---|
 | POST | /api/v1/auth/register | `{username, email, password, stance, accept_terms: true}` → token. Username 3–20 characters. |
-| POST | /api/v1/auth/login | `{username, password}` → token |
+| POST | /api/v1/auth/login | `{username, password}` → token. Capitals in the username don't matter. |
 | GET | /api/v1/auth/me | Current user |
 | POST | /api/v1/auth/delete-account | `{password}`. Leaves matches, deletes videos, anonymizes the account |
 
 Repeated wrong passwords get 429.
 
 ## Users
-| POST | /api/v1/users/push-token | Register Expo push token |
+| POST | /api/v1/users/push-token | `{expo_push_token, language: "en"\|"ja"}` → 204. The phone gets this account's notifications (in that language) and stops getting any other account's |
+| DELETE | /api/v1/users/push-token | Logging out: stop notifications to this phone → 204 |
 | GET | /api/v1/users/{username} | Public profile (404 if blocked either way) |
 | GET | /api/v1/users/{username}/highlights | Pinned clips |
 
@@ -25,14 +29,14 @@ Repeated wrong passwords get 429.
 `queue/join` and `queue/status` return `{in_queue, match_id?, queued_for_seconds?}`. When `match_id` appears, go to the match.
 
 ## Matchmaking — open games (async backstop)
-| POST | /api/v1/matches/open/create | `{target_letters}` — leave a game for anyone |
-| GET | /api/v1/matches/open/list | Browse open games |
+| POST | /api/v1/matches/open/create | `{target_letters}` — leave a game for anyone. One per length: asking again returns the one already waiting |
+| GET | /api/v1/matches/open/list | Browse open games (`?limit=` up to 50) |
 | POST | /api/v1/matches/open/{id}/join | Take one (coin flip runs on join) |
 | DELETE | /api/v1/matches/open/{id} | Cancel your own open game |
 
 ## Matches
 | GET | /api/v1/matches/active | My active matches (lazy timeout check runs here) |
-| GET | /api/v1/matches/history | Completed matches |
+| GET | /api/v1/matches/history | Completed matches (`?limit=` up to 50, `?offset=`) |
 | GET | /api/v1/matches/{id} | One match |
 | POST | /api/v1/matches/{id}/forfeit | Quit; opponent wins |
 

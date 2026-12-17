@@ -8,7 +8,9 @@ Layout: `backend/` (FastAPI), `app/` (Expo SDK 58, TypeScript), `docs/DEPLOY.md`
 
 - `npm ci`, `npm run typecheck`, `npm test`
 - Add packages with `npx expo install <name>` so versions match the SDK.
-- Every user-facing string goes in `src/lib/strings.ts`, in both English and Japanese.
+- Every user-facing string goes in `src/lib/strings.ts`, in both English and Japanese
+  (push notification text: `backend/app/services/push_service.py`, same rule).
+- `npm start` opens the app in Expo Go. Don't add `expo-dev-client` unless you switch to development builds.
 
 ## Backend commands (run from `backend/`)
 

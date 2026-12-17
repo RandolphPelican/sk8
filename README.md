@@ -17,7 +17,8 @@ The v1 spec is [DESIGN_V1.md](DESIGN_V1.md).
 ### Known gaps
 
 - Camera, sound, upload, autoplay and push are untested on a device.
-- No password reset and no email verification. Forgotten passwords are handled by email.
+- No password reset and no email verification. A player who forgot their password
+  emails you; `python -m app.admin delete-account` handles deletion requests.
 - Nothing screens a video before the opponent sees it; moderation is report and block.
 - The login rate limit is counted per server process.
 - Terms, privacy text and the Japanese strings are drafts that need review.

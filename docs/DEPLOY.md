@@ -221,6 +221,13 @@ fly ssh console -a sk8-pelican-api -C "python -m app.admin remove-clip CLIP-ID"
 fly ssh console -a sk8-pelican-api -C "python -m app.admin ban USERNAME"
 ```
 
+A player who forgot their password can email you to delete their account. Check
+the request comes from the address on the account, then:
+
+```powershell
+fly ssh console -a sk8-pelican-api -C "python -m app.admin delete-account USERNAME"
+```
+
 Logs: `fly logs -a sk8-pelican-api`.
 
 After a code change: `fly deploy --ha=false` from `backend/` (database
