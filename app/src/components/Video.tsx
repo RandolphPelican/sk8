@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { Button } from './ui';
+import { mediaUrl } from '../lib/api';
 import { t } from '../lib/i18n';
 
 function Player({ url }: { url: string }) {
-  const player = useVideoPlayer(url, (p) => {
+  const player = useVideoPlayer(mediaUrl(url), (p) => {
     p.loop = true;
     p.play();
   });

@@ -8,7 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { FilmingZone } from '../../components/FilmingZone';
 import { Body, Button, color, Field, Screen, Title } from '../../components/ui';
 import { Video } from '../../components/Video';
-import { api, detailOf, messageFor } from '../../lib/api';
+import { api, detailOf, mediaUrl, messageFor } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { keepTake, takeSize, uploadTake } from '../../lib/device';
 import { clock, turnOf, type Clip, type Match } from '../../lib/game';
@@ -56,7 +56,7 @@ export default function Camera() {
         file_size_bytes: takeSize(recorded.uri),
       });
       clipId.current = data.clip_id;
-      await uploadTake(recorded.uri, data.upload_url);
+      await uploadTake(recorded.uri, mediaUrl(data.upload_url));
       return data.clip_id;
     })();
     job.catch(() => {}); // reported when the player declares

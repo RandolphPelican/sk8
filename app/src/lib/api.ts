@@ -2,9 +2,14 @@ import axios from 'axios';
 import { t } from './i18n';
 import type { Key } from './strings';
 
-export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'https://sk8-pelican-api.fly.dev';
+export const API_URL = (process.env.EXPO_PUBLIC_API_URL || 'https://sk8-pelican-api.fly.dev').replace(/\/+$/, '');
 
 export const api = axios.create({ baseURL: `${API_URL}/api/v1`, timeout: 15000 });
+
+/** A server testing without cloud storage hands out video links as paths on itself. */
+export function mediaUrl(url: string): string {
+  return url.startsWith('/') ? API_URL + url : url;
+}
 
 export type User = {
   id: string;
