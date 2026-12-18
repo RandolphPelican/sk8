@@ -37,13 +37,14 @@ uv pip install -r requirements.txt
 .venv\Scripts\python -m pytest -q
 copy .env.example .env
 .venv\Scripts\python -m alembic upgrade head
-.venv\Scripts\python -m uvicorn app.main:app --reload
+.venv\Scripts\python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 
 macOS / Linux: the same, with `.venv/bin/python` and `cp`.
 
-Before starting the server, edit `.env`: set `SECRET_KEY`. Video upload needs
-the R2 values.
+With the storage keys in `.env` left empty, videos are kept in
+`backend/local_media/` on your computer, so you can play whole games on a phone
+with no cloud account. `--host 0.0.0.0` lets the phone reach the server.
 
 API docs: http://localhost:8000/api/docs (only when `DEBUG=True`).
 Endpoint list: [docs/API_ENDPOINTS.md](docs/API_ENDPOINTS.md).
@@ -55,12 +56,15 @@ Needs Node 22.13 or newer.
 ```powershell
 cd app
 npm.cmd ci
-copy .env.example .env
+$ip = (Get-NetIPConfiguration | Where-Object IPv4DefaultGateway).IPv4Address.IPAddress | Select-Object -First 1
+"EXPO_PUBLIC_API_URL=http://${ip}:8000" | Set-Content .env
+$env:REACT_NATIVE_PACKAGER_HOSTNAME = $ip
 npm.cmd start
 ```
 
-Set `EXPO_PUBLIC_API_URL` in `.env` to your PC's Wi-Fi address, and start the
-server with `--host 0.0.0.0`. `npm.cmd run typecheck` and `npm.cmd test` check it.
+That points the app at the server on your PC, then shows a QR code: scan it
+with Expo Go on a phone on the same Wi-Fi. `npm.cmd run typecheck` and
+`npm.cmd test` check the code.
 
 ## Tests
 

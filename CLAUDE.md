@@ -27,3 +27,4 @@ Layout: `backend/` (FastAPI), `app/` (Expo SDK 58, TypeScript), `docs/DEPLOY.md`
 - Enum columns use `native_enum=False` (the migrations create VARCHAR).
 - Work on a branch, small commits. Don't push to `main`.
 - Never commit secrets or `.env`.
+- No storage keys in `backend/.env` = videos kept in `backend/local_media/` (testing only; production refuses to start that way).
