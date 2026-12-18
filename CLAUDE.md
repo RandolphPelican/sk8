@@ -17,6 +17,7 @@ Layout: `backend/` (FastAPI), `app/` (Expo SDK 58, TypeScript), `docs/DEPLOY.md`
 - Setup: `uv venv --python 3.11 && uv pip install -r requirements.txt`
 - Tests: `.venv/bin/python -m pytest -q` (Windows: `.venv\Scripts\python`)
 - New migration: `python -m alembic revision --autogenerate -m "..."`, then read it before committing
+- Practice opponent for one-phone testing: `python -m app.bot` (local test server only)
 
 ## Rules
 

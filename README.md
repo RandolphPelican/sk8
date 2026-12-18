@@ -46,6 +46,16 @@ With the storage keys in `.env` left empty, videos are kept in
 `backend/local_media/` on your computer, so you can play whole games on a phone
 with no cloud account. `--host 0.0.0.0` lets the phone reach the server.
 
+No second phone? In another window, from `backend/`:
+
+```powershell
+.venv\Scripts\python -m app.bot
+```
+
+That starts **sk8bot**, a practice opponent: it waits in the SK8 queue (`app.bot
+skate` for SKATE), takes any open game you leave, and plays every turn with a
+short practice clip. Test servers only.
+
 API docs: http://localhost:8000/api/docs (only when `DEBUG=True`).
 Endpoint list: [docs/API_ENDPOINTS.md](docs/API_ENDPOINTS.md).
 
