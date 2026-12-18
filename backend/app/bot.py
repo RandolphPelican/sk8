@@ -3,10 +3,11 @@
     python -m app.bot          waits in the SK8 queue
     python -m app.bot skate    waits in the SKATE queue
 
-Run it next to the server (from backend/, in its own window). It plays as
-"sk8bot": sits in the live queue, takes any open game you leave, and answers
-every turn within seconds with a short practice clip. It lands most of its
-tricks and is honest about the rest. Ctrl+C stops it.
+Run it next to the server (from backend/, in its own window; dev.cmd does
+this for you). It plays as "sk8bot": sits in the live queue, takes any open
+game you leave, and answers every turn within seconds with a short practice
+clip. It lands most of its tricks and is honest about the rest. If the server
+isn't up yet, it waits for it. Ctrl+C stops it.
 """
 import hashlib
 import hmac
@@ -61,7 +62,7 @@ def take_turn(api: httpx.Client, match: dict, me: str, clip: bytes) -> None:
     started.raise_for_status()
     url = started.json()["upload_url"]
     httpx.put(url if url.startswith("http") else SERVER + url, content=clip,
-              headers={"Content-Type": "video/mp4"}, timeout=30).raise_for_status()
+              headers={"Content-Type": "video/mp4"}, timeout=30, trust_env=False).raise_for_status()
     done = api.post(f"/api/v1/clips/upload/complete/{started.json()['clip_id']}",
                     json={"landed": landed, "trick_name": trick})
     done.raise_for_status()
@@ -94,18 +95,28 @@ def step(api: httpx.Client, me: str, letters: int, clip: bytes) -> None:
                 log(f"turn refused: {e.response.status_code} {e.response.text[:120]}")
 
 
+def wait_for_server(api: httpx.Client) -> str:
+    waiting = False
+    while True:
+        try:
+            return sign_in(api)
+        except httpx.TransportError:
+            if not waiting:
+                log(f"waiting for the server at {SERVER} (start it in another window)")
+                waiting = True
+            time.sleep(2)
+
+
 def main(args: list[str]) -> None:
     if settings.ENVIRONMENT == "production":
         sys.exit("The practice bot is for a test server.")
     letters = 5 if args[:1] == ["skate"] else 3
     clip = CLIP_FILE.read_bytes()
-    with httpx.Client(base_url=SERVER, timeout=15) as api:
+    # trust_env=False: talk to this computer directly, never through a proxy
+    with httpx.Client(base_url=SERVER, timeout=15, trust_env=False) as api:
         try:
-            me = sign_in(api)
-        except httpx.ConnectError:
-            sys.exit(f"No server at {SERVER}. Start it first, in another window.")
-        log(f"{NAME} is waiting in the {'SKATE' if letters == 5 else 'SK8'} queue. Ctrl+C stops it.")
-        try:
+            me = wait_for_server(api)
+            log(f"{NAME} is waiting in the {'SKATE' if letters == 5 else 'SK8'} queue. Ctrl+C stops it.")
             while True:
                 try:
                     step(api, me, letters, clip)
@@ -113,7 +124,10 @@ def main(args: list[str]) -> None:
                     log(f"server trouble ({e.__class__.__name__}), retrying")
                 time.sleep(2)
         except KeyboardInterrupt:
-            api.post("/api/v1/matches/queue/leave")
+            try:
+                api.post("/api/v1/matches/queue/leave")
+            except httpx.HTTPError:
+                pass  # the server is gone too
             log("stopped")
 
 
