@@ -11,9 +11,11 @@ from app.core.config import settings
 from app.core.clock import utcnow
 from app.api.v1 import auth, matches, clips, users, moderation, config, health
 from app import pages
+from app.core.logs import quiet_polling
 from app.services import local_media
 
 logger = logging.getLogger(__name__)
+quiet_polling()
 
 
 async def sweep_loop():
