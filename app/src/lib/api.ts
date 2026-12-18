@@ -57,7 +57,8 @@ export function detailOf(error: unknown): string {
 
 export function messageFor(error: unknown): string {
   if (!axios.isAxiosError(error)) return t('errGeneric');
-  if (!error.response) return t('offline');
+  // while testing, say which address the phone tried: the usual culprit
+  if (!error.response) return __DEV__ ? `${t('offline')} (${API_URL})` : t('offline');
   if (error.response.status === 422) return t('errForm');
   const detail = detailOf(error);
   const known = KNOWN.find(([start]) => detail.startsWith(start));

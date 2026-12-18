@@ -65,7 +65,7 @@ export const en = {
   didYouLand: 'Did you land it?',
   oneTake: 'One take. No retakes. Be honest.',
   iLanded: 'Landed it',
-  iBailedSet: 'Bailed, your turn to set',
+  iBailedSet: 'Bailed, their turn to set',
   iBailedAttempt: 'Bailed, give me the letter',
   trickName: 'Name the trick (optional)',
   sendFailed: 'Could not send. Your take is saved: try again before the clock runs out.',
