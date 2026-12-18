@@ -4,7 +4,6 @@ import time
 
 import pytest
 
-from app.core.config import Settings
 from app.services import local_media
 from tests.test_game_flow import make_match
 
@@ -111,11 +110,3 @@ async def test_media_routes_are_off_with_cloud_storage(client, monkeypatch):
     _, upload_url = await film(client, match_id, setter)
     monkeypatch.setattr(local_media.settings, "AWS_ACCESS_KEY_ID", "AKIA-something")
     assert (await client.put(upload_url, content=b"x")).status_code == 404
-
-
-def test_production_refuses_local_storage():
-    with pytest.raises(ValueError, match="storage keys"):
-        Settings(ENVIRONMENT="production", DEBUG=False, SECRET_KEY="x" * 40,
-                 CONTACT_EMAIL="ops@example.com", AWS_ACCESS_KEY_ID="")
-    Settings(ENVIRONMENT="production", DEBUG=False, SECRET_KEY="x" * 40,
-             CONTACT_EMAIL="ops@example.com", AWS_ACCESS_KEY_ID="key")

@@ -144,9 +144,11 @@ async def test_trick_name_can_arrive_with_the_declaration(client):
 
 
 def test_production_refuses_unsafe_settings():
-    good = dict(ENVIRONMENT="production", DEBUG=False, SECRET_KEY="k" * 48, CONTACT_EMAIL="a@b.co")
+    good = dict(ENVIRONMENT="production", DEBUG=False, SECRET_KEY="k" * 48, CONTACT_EMAIL="a@b.co",
+                AWS_ACCESS_KEY_ID="key")
     Settings(**good)
-    for bad in ({"SECRET_KEY": "change-me"}, {"DEBUG": True}, {"CONTACT_EMAIL": ""}):
+    # no storage keys = videos on the server's own disk, which every deploy wipes
+    for bad in ({"SECRET_KEY": "change-me"}, {"DEBUG": True}, {"CONTACT_EMAIL": ""}, {"AWS_ACCESS_KEY_ID": ""}):
         with pytest.raises(ValueError):
             Settings(**{**good, **bad})
 
