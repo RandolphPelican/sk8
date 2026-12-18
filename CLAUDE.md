@@ -3,6 +3,7 @@
 `DESIGN_V1.md` is the spec. Anything in its "Later pile" does not get built.
 
 Layout: `backend/` (FastAPI), `app/` (Expo SDK 58, TypeScript), `docs/DEPLOY.md`.
+`dev.cmd` (runs `scripts/dev.py`) starts server, sk8bot and Metro for phone testing on Windows.
 
 ## App commands (run from `app/`)
 

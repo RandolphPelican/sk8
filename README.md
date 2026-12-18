@@ -23,7 +23,24 @@ The v1 spec is [DESIGN_V1.md](DESIGN_V1.md).
 - The login rate limit is counted per server process.
 - Terms, privacy text and the Japanese strings are drafts that need review.
 
-## Run it locally
+## Test on your phone (Windows)
+
+Needs [uv](https://docs.astral.sh/uv/), Node 22.13 or newer, and Expo Go on an
+Android phone on the same Wi-Fi as the PC. From the repo folder:
+
+```powershell
+.\dev.cmd
+```
+
+It installs anything new since your last `git pull`, updates the local database,
+points the app at this PC's Wi-Fi address, checks Windows Firewall will let the
+phone in (and offers to fix it), opens the server and sk8bot in their own
+windows, and shows a QR code to scan with Expo Go. Ctrl+C stops everything.
+`.\dev.cmd nobot` skips the practice bot.
+
+No cloud account needed: videos are kept in `backend/local_media/`.
+
+## Run it by hand
 
 Needs [uv](https://docs.astral.sh/uv/) and Python 3.11 (the pinned packages do
 not install on 3.13).
