@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker
 from sqlalchemy.pool import NullPool, StaticPool
 
 from app.main import app
+from app.core.config import settings
 from app.services.storage_service import StorageService
 from app.core.database import Base
 from app.api.deps import get_db
@@ -48,9 +49,15 @@ app.dependency_overrides[get_db] = override_get_db
 
 
 @pytest.fixture(autouse=True)
-def uploaded_video(monkeypatch):
-    """There is no real storage in tests: pretend every upload arrived.
-    Change `.return_value` to fake a missing or oversized file."""
+def uploaded_video(request, monkeypatch, tmp_path):
+    """Videos go to a temporary folder (the server's no-cloud-keys mode).
+    Tests about game rules don't upload anything: for them every upload has
+    arrived. Change `.return_value` to fake a missing or oversized file.
+    Mark a test `real_storage` to upload and play back for real instead."""
+    monkeypatch.setattr(settings, "AWS_ACCESS_KEY_ID", "")
+    monkeypatch.setattr(settings, "LOCAL_MEDIA_DIR", str(tmp_path / "media"))
+    if request.node.get_closest_marker("real_storage"):
+        return None
     fake = AsyncMock(return_value=5_000_000)
     monkeypatch.setattr(StorageService, "get_uploaded_size", fake)
     monkeypatch.setattr(StorageService, "publish_clip", AsyncMock(side_effect=lambda clip_id: fake.return_value))

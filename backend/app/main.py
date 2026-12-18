@@ -11,6 +11,7 @@ from app.core.config import settings
 from app.core.clock import utcnow
 from app.api.v1 import auth, matches, clips, users, moderation, config, health
 from app import pages
+from app.services import local_media
 
 logger = logging.getLogger(__name__)
 
@@ -86,3 +87,4 @@ app.include_router(moderation.router, prefix="/api/v1/moderation", tags=["modera
 app.include_router(config.router, prefix="/api/v1", tags=["config"])
 app.include_router(health.router, prefix="/api/v1", tags=["health"])
 app.include_router(pages.router, tags=["pages"])
+app.include_router(local_media.router, include_in_schema=False)  # 404s unless testing without cloud storage

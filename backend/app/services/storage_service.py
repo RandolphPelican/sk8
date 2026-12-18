@@ -1,9 +1,9 @@
-"""S3-compatible video storage (Cloudflare R2 in prod).
+"""S3-compatible video storage (Cloudflare R2 in prod), or a folder on this
+computer when no storage keys are set (testing only: see local_media.py).
 
-The backend never touches video bytes: phones upload and play through signed links.
-The client's upload link only ever writes to uploads/. On submit the server copies
-the video to clips/, which nobody outside can write to, so a submitted take can't
-be swapped afterwards."""
+Phones upload and play through signed links. The client's upload link only ever
+writes to uploads/. On submit the server copies the video to clips/, which nobody
+outside can write to, so a submitted take can't be swapped afterwards."""
 import asyncio
 import logging
 from functools import cache
@@ -13,6 +13,7 @@ from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
 
 from app.core.config import settings
+from app.services import local_media
 
 logger = logging.getLogger(__name__)
 
@@ -32,7 +33,7 @@ def _client():
         aws_access_key_id=settings.AWS_ACCESS_KEY_ID,
         aws_secret_access_key=settings.AWS_SECRET_ACCESS_KEY,
         region_name=settings.S3_REGION,
-        endpoint_url=settings.S3_ENDPOINT_URL,
+        endpoint_url=settings.S3_ENDPOINT_URL or None,  # blank = Amazon S3 itself
         config=Config(signature_version="s3v4", s3={"addressing_style": "path"}),
     )
 
@@ -50,6 +51,8 @@ class StorageService:
     @staticmethod
     def upload_url(clip_id: str) -> str:
         """Signed PUT link: the phone uploads the one-take straight to storage."""
+        if settings.uses_local_storage:
+            return local_media.link("PUT", StorageService.upload_key(clip_id), UPLOAD_LINK_SECONDS)
         return _client().generate_presigned_url(
             "put_object",
             Params={
@@ -65,6 +68,8 @@ class StorageService:
         """Public URL if a public bucket/domain is configured, otherwise a
         signed link to the private bucket."""
         key = StorageService.clip_key(clip_id)
+        if settings.uses_local_storage:
+            return local_media.link("GET", key, PLAYBACK_LINK_SECONDS)
         if settings.PUBLIC_MEDIA_BASE_URL:
             return f"{settings.PUBLIC_MEDIA_BASE_URL.rstrip('/')}/{key}"
         return _client().generate_presigned_url(
@@ -75,6 +80,8 @@ class StorageService:
 
     @staticmethod
     async def _size(key: str) -> int | None:
+        if settings.uses_local_storage:
+            return local_media.size_of(key)
         try:
             response = await asyncio.to_thread(
                 _client().head_object, Bucket=settings.S3_BUCKET_NAME, Key=key)
@@ -95,6 +102,12 @@ class StorageService:
     @staticmethod
     async def publish_clip(clip_id: str) -> int:
         """Copy the upload to its final home and return the size of what landed there."""
+        if settings.uses_local_storage:
+            try:
+                return await asyncio.to_thread(
+                    local_media.copy, StorageService.upload_key(clip_id), StorageService.clip_key(clip_id))
+            except OSError as e:
+                raise StorageUnavailable(str(e)) from e
         try:
             await asyncio.to_thread(
                 _client().copy_object,
@@ -113,10 +126,13 @@ class StorageService:
     async def delete_clip(clip_id: str) -> bool:
         def delete():
             for key in (StorageService.upload_key(clip_id), StorageService.clip_key(clip_id)):
-                _client().delete_object(Bucket=settings.S3_BUCKET_NAME, Key=key)
+                if settings.uses_local_storage:
+                    local_media.delete(key)
+                else:
+                    _client().delete_object(Bucket=settings.S3_BUCKET_NAME, Key=key)
         try:
             await asyncio.to_thread(delete)
             return True
-        except (ClientError, BotoCoreError) as e:
+        except (ClientError, BotoCoreError, OSError) as e:
             logger.error("Could not delete video for clip %s: %s", clip_id, e)
             return False

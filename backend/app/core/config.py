@@ -14,13 +14,15 @@ class Settings(BaseSettings):
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 10080
 
-    # Storage (S3-compatible — Cloudflare R2 in prod)
+    # Storage (S3-compatible — Cloudflare R2 in prod). With no keys, videos are
+    # kept in LOCAL_MEDIA_DIR on this computer instead: for testing only.
     S3_BUCKET_NAME: str = "sk8-clips"
     S3_REGION: str = "auto"
     AWS_ACCESS_KEY_ID: str = ""
     AWS_SECRET_ACCESS_KEY: str = ""
     S3_ENDPOINT_URL: str | None = None
     PUBLIC_MEDIA_BASE_URL: str | None = None  # e.g. R2 public bucket / custom domain
+    LOCAL_MEDIA_DIR: str = "local_media"
 
     # App
     ENVIRONMENT: str = "development"
@@ -53,6 +55,10 @@ class Settings(BaseSettings):
                 url = "postgresql+asyncpg://" + url[len(prefix):]
         return url.replace("sslmode=", "ssl=")
 
+    @property
+    def uses_local_storage(self) -> bool:
+        return not self.AWS_ACCESS_KEY_ID
+
     @model_validator(mode="after")
     def safe_in_production(self):
         if self.ENVIRONMENT == "production":
@@ -62,6 +68,9 @@ class Settings(BaseSettings):
                 raise ValueError("Set DEBUG=False in production")
             if not self.CONTACT_EMAIL:
                 raise ValueError("Set CONTACT_EMAIL in production (the policy pages show it)")
+            if self.uses_local_storage:
+                # the server's disk is wiped on every deploy
+                raise ValueError("Set the storage keys (AWS_ACCESS_KEY_ID, ...) in production")
         return self
 
 

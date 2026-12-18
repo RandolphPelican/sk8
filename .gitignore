@@ -31,10 +31,8 @@ node_modules/
 npm-debug.log
 yarn-error.log
 
-# React Native
-frontend/.expo/
-frontend/ios/
-frontend/android/
+# Videos kept on this computer when testing without cloud storage
+backend/local_media/
 
 # Database
 *.db
